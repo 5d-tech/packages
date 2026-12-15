@@ -27,6 +27,14 @@
 // again: if it now shows exactly the named version, that version is removed at
 // once, against that version only; a different version the agent published
 // stays.
+// The agent's own publish writes its spool line before the version reaches
+// the session's list. When a removal of a version published in these lines
+// finds neither that version nor anything removable, it is kept for the next
+// RECHECK_POLLS polls (a few seconds at the default interval, longer than that
+// gap and short enough that the usual case, a version the session never had,
+// is dropped at once): if that exact version then shows in the list, it is
+// removed against it. A later line for the path, the end of the bound, or the
+// session closing drops it. It is per-session state: the cursor does not wait.
 // The follower lists each session's files before it reads the spool: a
 // version the agent published itself was spooled before its `fileAdded`, so
 // a version in the list is never newer than the lines read after it.
@@ -142,6 +150,9 @@ export function parsePublishedFile(line: string): PublishedFile | undefined {
   return { path, sha256, size, mimeType };
 }
 
+/** How many polls a removal that found nothing is kept (see the file comment). */
+const RECHECK_POLLS = 3;
+
 /**
  * Starts following the spool. Every `intervalMs` it reads the lines added
  * since the last read and announces them to each open session. A session
@@ -153,6 +164,12 @@ export function followPublishSpool(
   const lines: SpoolLine[] = [];
   /** How many of `lines` each open session has been given. */
   const given = new Map<string, number>();
+  /** Removals waiting for the agent's publish to reach a session's list, by
+   * session and path. */
+  const pending = new Map<
+    string,
+    Map<string, { file: SpoolLine; pollsLeft: number }>
+  >();
   let offset = 0;
   let partial = "";
   // One decoder for the whole spool: a read can end inside a multibyte
@@ -177,6 +194,7 @@ export function followPublishSpool(
       decoder = new TextDecoder();
       lines.length = 0;
       given.clear();
+      pending.clear();
     }
     const handle = await open(options.file, "r");
     try {
@@ -226,7 +244,7 @@ export function followPublishSpool(
             seen === file.sha256 ||
             published.has(`${file.path}\n${file.sha256}`);
           if (!named) continue;
-          const event =
+          let event =
             seen === null
               ? undefined
               : await options.server.removeFile(sessionId, file.path, {
@@ -243,9 +261,18 @@ export function followPublishSpool(
               .listFiles(sessionId)
               .some((f) => f.path === file.path && f.sha256 === file.sha256)
           )
-            await options.server.removeFile(sessionId, file.path, {
+            event = await options.server.removeFile(sessionId, file.path, {
               ifCurrent: file.sha256,
             });
+          // The agent's publish may not have reached the list yet: wait.
+          if (
+            event === undefined &&
+            published.has(`${file.path}\n${file.sha256}`)
+          ) {
+            const waiting = pending.get(sessionId) ?? new Map();
+            waiting.set(file.path, { file, pollsLeft: RECHECK_POLLS });
+            pending.set(sessionId, waiting);
+          }
           continue;
         }
         if (seen === file.sha256) continue;
@@ -262,6 +289,39 @@ export function followPublishSpool(
     return complete;
   }
 
+  /** Gives the removals waiting on a session another look: removes the
+   * version that now shows in its list, drops one that a newer line
+   * overtook, and keeps the rest until their polls run out. */
+  async function recheck(sessionId: string, from: number): Promise<void> {
+    const waiting = pending.get(sessionId);
+    if (waiting === undefined) return;
+    const entries = [...waiting];
+    waiting.clear();
+    const newer = new Set(lines.slice(from).map((line) => line.path));
+    for (const [path, entry] of entries) {
+      const { file } = entry;
+      if (newer.has(path)) continue;
+      try {
+        if (
+          options.server
+            .listFiles(sessionId)
+            .some((f) => f.path === path && f.sha256 === file.sha256)
+        ) {
+          await options.server.removeFile(sessionId, path, {
+            ifCurrent: file.sha256,
+          });
+          continue;
+        }
+      } catch (error) {
+        onError(file, error instanceof Error ? error.message : String(error));
+        continue;
+      }
+      if (entry.pollsLeft > 1)
+        waiting.set(path, { file, pollsLeft: entry.pollsLeft - 1 });
+    }
+    if (waiting.size === 0) pending.delete(sessionId);
+  }
+
   /** One read and one round of announcements. */
   async function pollOnce(): Promise<void> {
     // Each session's files, listed before the read (see the file comment).
@@ -275,10 +335,14 @@ export function followPublishSpool(
       }
     }
     await readNew();
-    for (const sessionId of given.keys())
-      if (!listed.has(sessionId)) given.delete(sessionId);
+    for (const sessionId of [...given.keys(), ...pending.keys()])
+      if (!listed.has(sessionId)) {
+        given.delete(sessionId);
+        pending.delete(sessionId);
+      }
     for (const [sessionId, current] of listed) {
       const from = given.get(sessionId) ?? 0;
+      await recheck(sessionId, from);
       if (from === lines.length && given.has(sessionId)) continue;
       const end = lines.length;
       if (await announceTo(sessionId, from, current)) given.set(sessionId, end);

@@ -593,6 +593,133 @@ test("a removal never removes a different version the agent first published mid-
   }
 });
 
+/** A session whose list hides `out/a.txt` while `hidden.on` is set: the
+ * agent's publish wrote its spool line and its bytes, and has not reached the
+ * list yet. `calls` counts `removeFile` calls. */
+async function pendingSetup(name: string) {
+  const store = new FilesRootStore(root);
+  const agent = createAgentServer({
+    name: "files",
+    runTurn: async () => undefined,
+    files: { store },
+  });
+  const server = Bun.serve({ port: 0, fetch: agent.fetch });
+  const session = await new AgentClient({
+    baseUrl: `http://127.0.0.1:${server.port}`,
+  }).createSession();
+  const spool = join(root, "..", `${root.split("/").at(-1)}-${name}.jsonl`);
+  const hidden = { on: true };
+  const calls: string[] = [];
+  const follower = followPublishSpool({
+    file: spool,
+    server: {
+      sessionIds: () => agent.sessionIds(),
+      listFiles: (id) => (hidden.on ? [] : agent.listFiles(id)),
+      announceFile: (id, file, options) =>
+        agent.announceFile(id, file, options),
+      removeFile: (id, path, options) => {
+        calls.push(options?.ifCurrent ?? "");
+        return agent.removeFile(id, path, options);
+      },
+    },
+    intervalMs: 60_000,
+  });
+  const add = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), size: text.length, mimeType: "text/plain" })}\n`;
+  const remove = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), removed: true })}\n`;
+  const shas = () => agent.listFiles(session.id).map((f) => f.sha256);
+  const cleanup = async () => {
+    follower.stop();
+    session.dispose();
+    await server.stop(true);
+    await rm(spool, { force: true });
+  };
+  return {
+    agent,
+    session,
+    spool,
+    hidden,
+    calls,
+    follower,
+    add,
+    remove,
+    shas,
+    cleanup,
+  };
+}
+
+test("a removal of a version the agent's publish has not yet listed is applied when it lands", async () => {
+  const t = await pendingSetup("late");
+  try {
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    expect(t.calls).toEqual([]);
+    expect(t.shas()).toEqual([sha("v1")]);
+    // The publish reaches the list a poll later.
+    t.hidden.on = false;
+    await t.follower.poll();
+    expect(t.shas()).toEqual([]);
+    expect(t.calls).toEqual([sha("v1")]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a removal that never finds its version is dropped after a few polls", async () => {
+  const t = await pendingSetup("never");
+  try {
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    for (let i = 0; i < 5; i++) await t.follower.poll();
+    expect(t.calls).toEqual([]);
+    // Past the bound the removal is gone: a late v1 stays.
+    t.hidden.on = false;
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await t.follower.poll();
+    await t.follower.poll();
+    expect(t.shas()).toEqual([sha("v1")]);
+    expect(t.calls).toEqual([]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a later line for the path cancels a waiting removal", async () => {
+  const t = await pendingSetup("superseded");
+  try {
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    // v1 lands, and the agent publishes v1 again: that line supersedes the
+    // removal, so the version it republished stays.
+    t.hidden.on = false;
+    await appendFile(t.spool, t.add("v1"));
+    await t.follower.poll();
+    await t.follower.poll();
+    expect(t.shas()).toEqual([sha("v1")]);
+    expect(t.calls).toEqual([]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a waiting removal never removes a different version that appears", async () => {
+  const t = await pendingSetup("different");
+  try {
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    t.hidden.on = false;
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v2"));
+    await t.follower.poll();
+    await t.follower.poll();
+    expect(t.shas()).toEqual([sha("v2")]);
+    expect(t.calls).toEqual([]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
 test("a folded removal never removes a different version the agent published meanwhile", async () => {
   const store = new FilesRootStore(root);
   const agent = createAgentServer({
