@@ -22,9 +22,11 @@
 // newer publish overtook, does nothing. A removal whose version was published
 // within the same unread lines folds to a removal of the version the session
 // has: the session never had it, and its bytes are gone.
-// When such a removal is refused because the agent published that very
-// version meanwhile, it is removed at once against that version only; a
-// different version the agent published stays.
+// When such a removal finds nothing to remove (the session had no file at the
+// list, or the agent published that very version after it), the path is listed
+// again: if it now shows exactly the named version, that version is removed at
+// once, against that version only; a different version the agent published
+// stays.
 // The follower lists each session's files before it reads the spool: a
 // version the agent published itself was spooled before its `fileAdded`, so
 // a version in the list is never newer than the lines read after it.
@@ -219,33 +221,30 @@ export function followPublishSpool(
           // line follows this one, so nothing is left to do.
           // A version published in these lines and already removed never
           // reached the session: remove the version it has instead.
-          const target =
+          const named =
             seen === file.sha256 ||
-            published.has(`${file.path}\n${file.sha256}`)
-              ? seen
-              : null;
-          if (target !== null) {
-            const event = await options.server.removeFile(
-              sessionId,
-              file.path,
-              {
-                ifCurrent: target,
-              },
-            );
-            // The path changed since the list. When the agent now has the
-            // very version this line names (it published it itself), remove
-            // that version, and only that one. A different version is live,
-            // with its bytes: it is left alone.
-            if (
-              event === undefined &&
-              options.server
-                .listFiles(sessionId)
-                .some((f) => f.path === file.path && f.sha256 === file.sha256)
-            )
-              await options.server.removeFile(sessionId, file.path, {
-                ifCurrent: file.sha256,
-              });
-          }
+            published.has(`${file.path}\n${file.sha256}`);
+          if (!named) continue;
+          const event =
+            seen === null
+              ? undefined
+              : await options.server.removeFile(sessionId, file.path, {
+                  ifCurrent: seen,
+                });
+          // Nothing was removed: the session had no file at the list, or
+          // the path changed since. When the agent now has the very version
+          // this line names (it published it itself, after the list), remove
+          // that version, and only that one. A different version is live,
+          // with its bytes: it is left alone.
+          if (
+            event === undefined &&
+            options.server
+              .listFiles(sessionId)
+              .some((f) => f.path === file.path && f.sha256 === file.sha256)
+          )
+            await options.server.removeFile(sessionId, file.path, {
+              ifCurrent: file.sha256,
+            });
           continue;
         }
         if (seen === file.sha256) continue;

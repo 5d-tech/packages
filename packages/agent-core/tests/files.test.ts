@@ -484,6 +484,115 @@ test("a removal whose version changed after the listing is removed when the agen
   }
 });
 
+test("a removal after the agent's first publish of that version mid-poll removes it", async () => {
+  const store = new FilesRootStore(root);
+  const agent = createAgentServer({
+    name: "files",
+    runTurn: async () => undefined,
+    files: { store },
+  });
+  const server = Bun.serve({ port: 0, fetch: agent.fetch });
+  const session = await new AgentClient({
+    baseUrl: `http://127.0.0.1:${server.port}`,
+  }).createSession();
+  const spool = join(root, "..", `${root.split("/").at(-1)}-first.jsonl`);
+  // The session had no file when the follower listed it: that listing is
+  // taken before the agent's first publish, so it is empty. Later listings
+  // are current.
+  let stale = true;
+  const follower = followPublishSpool({
+    file: spool,
+    server: {
+      sessionIds: () => agent.sessionIds(),
+      listFiles: (id) => {
+        if (stale) {
+          stale = false;
+          return [];
+        }
+        return agent.listFiles(id);
+      },
+      announceFile: (id, file, options) =>
+        agent.announceFile(id, file, options),
+      removeFile: (id, path, options) => agent.removeFile(id, path, options),
+    },
+    intervalMs: 60_000,
+  });
+  const add = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), size: text.length, mimeType: "text/plain" })}\n`;
+  const remove = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), removed: true })}\n`;
+  const shas = () => agent.listFiles(session.id).map((f) => f.sha256);
+  try {
+    // The agent's first publish of v1 lands after the listing; the spool
+    // lines publish v1 and remove v1, so the session's v1 is removed.
+    await agent.publishFile(session.id, "out/a.txt", bytes("v1"));
+    await appendFile(spool, add("v1") + remove("v1"));
+    await follower.poll();
+    expect(shas()).toEqual([]);
+    await follower.poll();
+    expect(shas()).toEqual([]);
+  } finally {
+    follower.stop();
+    session.dispose();
+    await server.stop(true);
+    await rm(spool, { force: true });
+  }
+});
+
+test("a removal never removes a different version the agent first published mid-poll", async () => {
+  const store = new FilesRootStore(root);
+  const agent = createAgentServer({
+    name: "files",
+    runTurn: async () => undefined,
+    files: { store },
+  });
+  const server = Bun.serve({ port: 0, fetch: agent.fetch });
+  const session = await new AgentClient({
+    baseUrl: `http://127.0.0.1:${server.port}`,
+  }).createSession();
+  const spool = join(root, "..", `${root.split("/").at(-1)}-first.jsonl`);
+  // The session had no file when the follower listed it: that listing is
+  // taken before the agent's first publish, so it is empty. Later listings
+  // are current.
+  let stale = true;
+  const follower = followPublishSpool({
+    file: spool,
+    server: {
+      sessionIds: () => agent.sessionIds(),
+      listFiles: (id) => {
+        if (stale) {
+          stale = false;
+          return [];
+        }
+        return agent.listFiles(id);
+      },
+      announceFile: (id, file, options) =>
+        agent.announceFile(id, file, options),
+      removeFile: (id, path, options) => agent.removeFile(id, path, options),
+    },
+    intervalMs: 60_000,
+  });
+  const add = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), size: text.length, mimeType: "text/plain" })}\n`;
+  const remove = (text: string) =>
+    `${JSON.stringify({ path: "out/a.txt", sha256: sha(text), removed: true })}\n`;
+  const shas = () => agent.listFiles(session.id).map((f) => f.sha256);
+  try {
+    // The agent's first publish is v2, not the v1 the lines name: v2 stays.
+    await agent.publishFile(session.id, "out/a.txt", bytes("v2"));
+    await appendFile(spool, add("v1") + remove("v1"));
+    await follower.poll();
+    expect(shas()).toEqual([sha("v2")]);
+    await follower.poll();
+    expect(shas()).toEqual([sha("v2")]);
+  } finally {
+    follower.stop();
+    session.dispose();
+    await server.stop(true);
+    await rm(spool, { force: true });
+  }
+});
+
 test("a folded removal never removes a different version the agent published meanwhile", async () => {
   const store = new FilesRootStore(root);
   const agent = createAgentServer({
