@@ -1,0 +1,25 @@
+{
+  "name": "@5d-tech/scene-loop",
+  "version": "0.1.0",
+  "description": "Build an interactive Portal scene as an agent event loop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "portal-protocol": "workspace:*",
+    "axe-kit": "workspace:*",
+    "typebox": "1.3.27"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^26.2.0",
+    "typescript": "^6.0.3"
+  }
+}
