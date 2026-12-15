@@ -217,8 +217,9 @@ export function followPublishSpool(
       try {
         if ("removed" in file) {
           // A compare-and-set, as for a publish: a version the agent
-          // published since the list is never removed. Its own publish
-          // line follows this one, so nothing is left to do.
+          // published since the list is never removed, unless it is the
+          // very version this line names (below). Its own publish line
+          // follows this one, so nothing is left to do.
           // A version published in these lines and already removed never
           // reached the session: remove the version it has instead.
           const named =
