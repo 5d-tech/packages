@@ -50,7 +50,10 @@ import {
 import { resolveEffectiveTui, runLocalAgent } from "./src/cli/run";
 import { registerRuntimeConfiguration } from "./src/cli/runtimeConfig";
 import { SCENE_RENDERER_MODES } from "./src/cli/sceneRendererMode";
-import { installSceneBrowser } from "./src/cli/sceneRuntime";
+import {
+  installSceneBrowser,
+  selectKitSceneRuntime,
+} from "./src/cli/sceneRuntime";
 import { updateAgentSdk } from "./src/cli/sdk";
 import {
   formatSessionTable,
@@ -103,6 +106,12 @@ program
   .version(
     await aexVersionText(CLI_VERSION, process.env, process.argv[1], jsonMeta),
   );
+
+// Fix the runtime location before any VM can write into a mounted directory.
+program.hook("preAction", async (_program, command) => {
+  if (["run", "chat", "doctor"].includes(command.name()))
+    await selectKitSceneRuntime();
+});
 
 // The update notice: a command starts the check (at most one request an
 // hour, see src/cli/updateCheck.ts) and prints its line on stderr once the
@@ -201,7 +210,14 @@ const RUN_OPTION_GROUPS: ReadonlyArray<{
   },
   {
     title: "Runtime & Sandbox",
-    flags: ["--image", "--pull", "--port", "--platform", "--no-cache"],
+    flags: [
+      "--apple-vz",
+      "--image",
+      "--pull",
+      "--port",
+      "--platform",
+      "--no-cache",
+    ],
   },
   {
     title: "BYO & Advanced",
@@ -285,7 +301,7 @@ function formatGroupedRunHelp(cmd: Command, helper: Help): string {
 program
   .command("run")
   .description(
-    "Run an agent locally in a microsandbox VM (opens terminal chat on a TTY; pass --serve for HTTP only)",
+    "Run an agent locally in a VM (opens terminal chat on a TTY; pass --serve for HTTP only)",
   )
   .argument(
     "[bundle-or-dir]",
@@ -354,6 +370,11 @@ program
   .option(
     "--allow-manifest-mcps",
     "Enable every MCP connector the manifest declares without prompting",
+    false,
+  )
+  .option(
+    "--apple-vz",
+    "Experimental Apple silicon VM with Rosetta, no internet and an explicit --api-url",
     false,
   )
   .option(
@@ -458,6 +479,7 @@ interface RunCommandFlags {
   platform?: string;
   cache: boolean;
   image?: string;
+  appleVz?: boolean;
   pull: boolean;
   port?: string;
   mount?: string[];
@@ -512,6 +534,7 @@ function runOptionsFromFlags(
     platform: opts.platform,
     noCache: !opts.cache,
     image: opts.image,
+    appleVz: opts.appleVz,
     pull: opts.pull,
     mounts: opts.mount,
     workspace: opts.workspace,

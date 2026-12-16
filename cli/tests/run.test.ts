@@ -764,7 +764,9 @@ test("waitForHealthy dumps logs during grace failure and resolves after the seco
     console.warn = originalWarn;
   }
 
-  expect(shellCalls).toEqual(["cat /tmp/agrt.log 2>/dev/null || true"]);
+  expect(shellCalls).toEqual([
+    "tail -c 65536 /tmp/agrt.log 2>/dev/null || true",
+  ]);
   expect(warnings.join("\n")).toContain("agent log");
 });
 
@@ -834,11 +836,14 @@ test("tailAgentLog escapes terminal control sequences from the guest", async () 
   const write = spyOn(process.stdout, "write").mockImplementation(() => true);
   let written: string[] = [];
   let reads = 0;
+  const commands: string[] = [];
   const sandbox: SandboxLike = {
-    shell: async () => {
+    shell: async (cmd) => {
+      commands.push(cmd);
       reads += 1;
       return {
-        stdout: () => (reads === 1 ? HOSTILE_LOG : ""),
+        stdout: () =>
+          reads === 1 ? Buffer.from(HOSTILE_LOG).toString("base64") : "",
         stderr: () => "",
       };
     },
@@ -858,7 +863,38 @@ test("tailAgentLog escapes terminal control sequences from the guest", async () 
     written = write.mock.calls.map(([chunk]) => String(chunk));
     write.mockRestore();
   }
+  expect(commands[0]).toContain("head -c 65536 | base64");
   expect(written).toEqual([SAFE_LOG]);
+});
+
+test("log polling advances by bytes across a split UTF-8 character", async () => {
+  const raw = Buffer.from(`${"x".repeat(65535)}€!`);
+  const commands: string[] = [];
+  const write = spyOn(process.stdout, "write").mockImplementation(() => true);
+  const stop = tailAgentLog({
+    async shell(command) {
+      const start = commands.length * 65536;
+      commands.push(command);
+      return {
+        stdout: () => raw.subarray(start, start + 65536).toString("base64"),
+        stderr: () => "",
+      };
+    },
+    copyFromHost: async () => {},
+    write: async () => {},
+    mkdir: async () => {},
+    kill: async () => {},
+  });
+  try {
+    for (let i = 0; i < 50 && commands.length < 2; i++) await Bun.sleep(5);
+    expect(commands[1]).toContain("tail -c +65537 ");
+    expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).toBe(
+      raw.toString(),
+    );
+  } finally {
+    stop();
+    write.mockRestore();
+  }
 });
 
 test("browserOpenCommand and host-local warnings match the current platform", () => {
@@ -1033,14 +1069,14 @@ test("runLocalAgent boots, launches agrt with a file:// bundle, reports ready, a
     else process.env.AEX_CHAT_URL = previousChatUrl;
   }
 
-  expect(readyUrl).toBe(`http://localhost:${port}`);
+  expect(readyUrl).toBe(`http://127.0.0.1:${port}`);
   // A new session, opened on the agent before the web chat, which is told
   // to attach to it.
   expect(openedSession?.resumed).toBe(false);
   expect(openedSession?.events).toEqual([]);
   expect(openedWebUrls).toEqual([
     buildWebChatUrl(
-      `http://localhost:${port}`,
+      `http://127.0.0.1:${port}`,
       undefined,
       "https://chat.example/",
       guestBearer,
@@ -1228,15 +1264,17 @@ test("runLocalAgent kills the sandbox and removes staged files when health never
   ).rejects.toThrow(/agent Portal card did not respond/);
 
   expect(healthCalls).toEqual([
-    { maxAttempts: 80, url: "http://localhost:18111" },
-    { maxAttempts: 304, url: "http://localhost:18111" },
+    { maxAttempts: 80, url: "http://127.0.0.1:18111" },
+    { maxAttempts: 304, url: "http://127.0.0.1:18111" },
   ]);
   expect(killed).toBe(1);
   expect(shellCalls.some((command) => command.includes("/app/agrt"))).toBe(
     true,
   );
   expect(
-    shellCalls.filter((command) => command.includes("cat /tmp/agrt.log")),
+    shellCalls.filter((command) =>
+      command.includes("tail -c 65536 /tmp/agrt.log"),
+    ),
   ).toHaveLength(2);
   await expect(stat(stagedHostDir)).rejects.toThrow();
 });

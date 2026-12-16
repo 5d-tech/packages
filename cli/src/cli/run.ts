@@ -1,4 +1,4 @@
-// `aex run` — run an agent locally in a microsandbox VM for development.
+// `aex run` — run an agent locally. The opt-in Apple VM uses the same guest contract.
 //
 // The generic agrt OCI image (Agency's agrt daemon) is booted via the
 // microsandbox SDK, which starts its own `msb` process per VM; there is no
@@ -86,6 +86,7 @@ import { pollHealth } from "./health";
 import { isHostLocalUrl } from "./hostLocal";
 import { newEphemeralId } from "./ids";
 import { recordImageCheck, refreshImageInBackground } from "./imageRefresh";
+import { localGuest, localGuestOptions } from "./localGuest";
 import {
   type LocalRunResources,
   localRunResources,
@@ -103,6 +104,7 @@ import {
   ModelPinMode,
   PlatformError,
 } from "./platformApi";
+import { offerPortableCopy } from "./portableCopy";
 import {
   type RemoteBundleOptions,
   type ResolvedRemoteBundle,
@@ -173,6 +175,7 @@ export const DEFAULT_AGRT_IMAGE = "ghcr.io/5d-tech/silver/agrt:latest";
 // the `file://` URL agrt receives stay in sync.
 const AGRT_GUEST_PATH = "/app/agrt";
 const AGRT_LOG_PATH = "/tmp/agrt.log";
+const LOG_BYTES = 64 * 1024;
 
 // Host address the guest port is published on. Loopback, so only this
 // machine can reach the agent.
@@ -242,6 +245,8 @@ const LOCAL_WEB_CHAT_URL = "http://localhost:5173/";
 
 /** Options for {@link runLocalAgent}. The `bundleOrDir` is the positional arg. */
 export interface RunLocalAgentOptions {
+  /** Force translation for an unmarked bundle on an opted-in Apple silicon host. */
+  appleVz?: boolean;
   runtimeProfile?: string;
   mounts?: string[];
   workspace?: string;
@@ -327,7 +332,7 @@ export interface RunLocalAgentOptions {
    */
   waitForShutdown?: () => Promise<void>;
   /**
-   * Test seam: builds the sandbox. Defaults to the real microsandbox builder.
+   * Optional sandbox backend. Defaults to the microsandbox builder.
    * Lets tests drive the lifecycle without a daemon.
    */
   sandboxFactory?: (spec: SandboxSpec) => Promise<SandboxLike>;
@@ -533,6 +538,8 @@ async function runLocalAgentWithIO(
   io: PromptIO,
 ): Promise<void> {
   const spinner = createSpinner();
+  if (opts.appleVz && !opts.apiUrl?.trim())
+    throw new Error("--apple-vz needs an explicit --api-url for model access.");
   const projectMounts = await resolveProjectMounts(opts);
   const exported = await readExportForRun(opts);
   if (exported) await refuseSavedSession(exported.sessionId, opts.aexHome);
@@ -579,7 +586,28 @@ async function runLocalAgentWithIO(
   }
   spinner.stop();
   try {
-    const agent = await describeRunAgent(runOpts, staged, remote);
+    const copy =
+      remote?.sha256 &&
+      !opts.sandboxFactory &&
+      localGuest(staged.manifest.env.target, false) === "amd64"
+        ? await offerPortableCopy(runOpts, staged, remote.sha256, io)
+        : undefined;
+    if (copy) {
+      // A derived copy is always a local agent, including PIC minting and grant selection.
+      remote = undefined;
+      staged = { ...staged, manifest: copy.manifest };
+    }
+    const launch = await localGuestOptions(runOpts, staged.manifest);
+    if (mode.kind === "byo" && !launch.sandboxFactory)
+      warnIfHostLocalApiUrl(mode.apiUrl);
+    const agent: RunAgent = copy
+      ? {
+          name: copy.manifest.name,
+          version: copy.manifest.version,
+          sha256: copy.sha256,
+          source: `local-copy:sha256:${copy.sha256}`,
+        }
+      : await describeRunAgent(runOpts, staged, remote);
     const runSession: RunSession = exported
       ? {
           sessionId: exported.sessionId,
@@ -617,7 +645,7 @@ async function runLocalAgentWithIO(
       });
       try {
         await bootAndServe(
-          runOpts,
+          launch,
           {
             projectMounts,
             sceneRestriction: runOpts.tui
@@ -735,7 +763,6 @@ async function resolveLaunchMode(
       "--model-alias needs platform mode or --pic: a BYO --api-url endpoint has no token broker to resolve model aliases",
     );
   }
-  warnIfHostLocalApiUrl(mode.apiUrl);
   return {
     mode,
     apiToken: (opts.apiToken ?? process.env.TOKENS_API_KEY)?.trim(),
@@ -1102,7 +1129,7 @@ interface RunAgent {
   /** SHA-256 of the staged agent file. */
   sha256: string;
   /** An absolute path for a local agent; `agency://agents/<id>` for a
-   * published one, so every ref to it (any version) finds its sessions. */
+   * published one, or the content hash for a temporary local copy. */
   source: string;
 }
 
@@ -1289,7 +1316,7 @@ async function bootAndServe(
       opts,
       { ...ctx, agentBearer },
       sandbox,
-      `http://localhost:${hostPort}`,
+      `http://${PUBLISH_BIND_ADDRESS}:${hostPort}`,
       folders,
       spinner,
     );
@@ -2014,7 +2041,7 @@ export async function dumpAgentLog(
   header: string,
 ): Promise<void> {
   const log = await sandbox
-    .shell(`cat ${AGRT_LOG_PATH} 2>/dev/null || true`)
+    .shell(`tail -c ${LOG_BYTES} ${AGRT_LOG_PATH} 2>/dev/null || true`)
     .catch(() => null);
   const body = log?.stdout()?.trim();
   console.warn(
@@ -2034,18 +2061,25 @@ export function tailAgentLog(sandbox: SandboxLike): () => void {
   let stopped = false;
   let offset = 1; // `tail -c +N` is 1-indexed (byte 1 = start of file).
 
+  const decoder = new TextDecoder();
+  // Keep the cursor in raw bytes. A read can end inside a UTF-8 character.
   const loop = async () => {
     while (!stopped) {
-      const out = await sandbox
-        .shell(`tail -c +${offset} ${AGRT_LOG_PATH} 2>/dev/null || true`)
+      const encoded = await sandbox
+        .shell(
+          `tail -c +${offset} ${AGRT_LOG_PATH} 2>/dev/null | head -c ${LOG_BYTES} | base64 -w0`,
+        )
         .then((r) => r.stdout())
         .catch(() => "");
-      if (out.length > 0) {
-        // The log is guest output: print it with control sequences escaped.
-        process.stdout.write(terminalSafeLog(out));
-        offset += Buffer.byteLength(out);
+      if (stopped) return;
+      const chunk = Buffer.from(encoded, "base64").subarray(0, LOG_BYTES);
+      if (chunk.length) {
+        process.stdout.write(
+          terminalSafeLog(decoder.decode(chunk, { stream: true })),
+        );
+        offset += chunk.length;
       }
-      await sleep(500);
+      await sleep(chunk.length === LOG_BYTES ? 0 : 500);
     }
   };
   void loop();
