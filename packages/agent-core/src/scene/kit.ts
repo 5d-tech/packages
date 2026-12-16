@@ -23,7 +23,10 @@ import {
 
 /** What the kit needs of `window.scene`. */
 export type SceneHost = FileAddedSource & {
-  onEvent(fn: (event: SceneEvent, replay: boolean) => void): void;
+  onEvent(
+    fn: (event: SceneEvent, replay: boolean) => void,
+    options?: { transient?: boolean },
+  ): void;
   onStatus(fn: (status: SceneStatus) => void): void;
   send(name: string, data: JsonValue): Promise<{ sequence: number }>;
 };
@@ -81,8 +84,14 @@ export type Kit = {
   cancel(job: string): Promise<void>;
   /** `fn(data, replay)` for each push of this name. */
   on(name: string, fn: PushListener): () => void;
-  /** `fn(event, replay)` for every event the scene gets. */
-  onEvent(fn: (event: SceneEvent, replay: boolean) => void): () => void;
+  /** `fn(event, replay)` for every durable event the scene gets. With
+   * `{ transient: true }` it also gets live events that have no `sequence`
+   * (a `textDelta`): the host may drop them, and a replay never has them.
+   * A durable event reaches plain handlers before transient ones. */
+  onEvent(
+    fn: (event: SceneEvent, replay: boolean) => void,
+    options?: { transient?: boolean },
+  ): () => void;
   /** `fn(value, replay)` with the slot's value now and on each change. */
   slot(name: string, fn: PushListener): () => void;
   /** A slot's value now; undefined before the agent set it. */
@@ -181,6 +190,8 @@ export function createKit(
   const waiting = new Map<string, Waiter>();
   const pushes = new Map<string, Set<PushListener>>();
   const everything = new Set<(event: SceneEvent, replay: boolean) => void>();
+  // Handlers that also get transient events (no `sequence`).
+  const live = new Set<(event: SceneEvent, replay: boolean) => void>();
   const slots = new Map<string, { seq: number; value: JsonValue }>();
   const slotListeners = new Map<string, Set<PushListener>>();
   const anySlot = new Set<
@@ -469,13 +480,18 @@ export function createKit(
     flush();
     if (wasBusy !== next.busy) setBusy(next.busy);
   });
-  scene.onEvent((event, replay) => {
-    const p = event.payload;
-    const name = readString(p.name);
-    if (p.type === "custom" && name !== undefined)
-      dispatch(name, p.data ?? null, replay);
-    for (const fn of everything) fn(event, replay);
-  });
+  scene.onEvent(
+    (event, replay) => {
+      const transient = event.sequence === undefined;
+      const p = event.payload;
+      const name = readString(p.name);
+      if (!transient && p.type === "custom" && name !== undefined)
+        dispatch(name, p.data ?? null, replay);
+      if (!transient) for (const fn of everything) fn(event, replay);
+      for (const fn of live) fn(event, replay);
+    },
+    { transient: true },
+  );
 
   const kit: Kit = {
     call(name, args = null, options = {}) {
@@ -511,7 +527,8 @@ export function createKit(
       await kit.call(KIT.cancel, { job });
     },
     on: (name, fn) => listen(setOf(pushes, name), fn),
-    onEvent: (fn) => listen(everything, fn),
+    onEvent: (fn, options) =>
+      listen(options?.transient === true ? live : everything, fn),
     slot(name, fn) {
       const now = slots.get(name);
       if (now) fn(now.value, status.mode === "replay");

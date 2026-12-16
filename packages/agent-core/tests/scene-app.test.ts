@@ -16,6 +16,7 @@ import {
   defineCall,
   type SceneAppOptions,
   sceneApp,
+  sceneKitTypes,
 } from "../src/pi/index.ts";
 import { KIT } from "../src/scene/wire.ts";
 import {
@@ -335,3 +336,9 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+
+test("the generated Kit type lets kit.onEvent opt in to transient events", () => {
+  const types = sceneKitTypes({ title: "T", html: "<p></p>" });
+  const line = types.split("\n").find((l) => l.includes("onEvent("));
+  expect(line).toContain("options?: { transient?: boolean }): () => void;");
+});

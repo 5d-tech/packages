@@ -20,13 +20,15 @@ import { splitUtf8, utf8Bytes } from "../src/scene/wire.ts";
 function fakeHost() {
   const sent: { name: string; data: JsonValue }[] = [];
   let onEvent: (event: SceneEvent, replay: boolean) => void = () => {};
+  let transientSubscribed = false;
   let onStatus: (status: SceneStatus) => void = () => {};
   const attempts: { name: string; data: JsonValue; at: number }[] = [];
   const refusals: string[] = [];
   const readies: JsonValue[] = [];
   const host: SceneHost = {
-    onEvent: (fn) => {
+    onEvent: (fn, options) => {
       onEvent = fn;
+      transientSubscribed = options?.transient === true;
     },
     onStatus: (fn) => {
       onStatus = fn;
@@ -52,6 +54,11 @@ function fakeHost() {
     refusals,
     readies,
     status: (status: SceneStatus) => onStatus(status),
+    /** A live event with no sequence, as the bootstrap gives it to a
+     * subscription that asked for transient events (else it is dropped). */
+    pushTransient(payload: JsonObject) {
+      if (transientSubscribed) onEvent({ payload }, false);
+    },
     push(name: string, data: JsonValue, replay = false) {
       sequence += 1;
       const payload: JsonObject = { type: "custom", sceneId: "s", name, data };
@@ -429,4 +436,112 @@ test("the built kit script is up to date", async () => {
       "utf8",
     ),
   ).toBe(await sceneKitBundle());
+});
+
+// Portal "Live text deltas": a transient event has no sequence.
+test("a plain kit.onEvent gets durable events and no transient one", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const seen: string[] = [];
+  kit.onEvent((event) => seen.push(String(event.payload.type)));
+  fake.pushTransient({ type: "textDelta", text: "he" });
+  fake.push("a", 1);
+  expect(seen).toEqual(["custom"]);
+});
+
+test("kit.onEvent with transient true gets both kinds, in order", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const seen: string[] = [];
+  kit.onEvent((event) => seen.push(String(event.payload.type)), {
+    transient: true,
+  });
+  fake.push("a", 1);
+  fake.pushTransient({ type: "textDelta", text: "he" });
+  fake.push("b", 2);
+  expect(seen).toEqual(["custom", "textDelta", "custom"]);
+});
+
+test("a transient event never reaches a pending call or a push handler", async () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {
+    calls: { add: { result: { type: "number" } } },
+  });
+  const pushes: JsonValue[] = [];
+  kit.on("kit.reply", (data) => pushes.push(data));
+  fake.status(live);
+  let settled = false;
+  const answer = kit.call("add", null).finally(() => {
+    settled = true;
+  });
+  await tick();
+  // Even shaped like a reply, with a sequence missing, it is not one.
+  fake.pushTransient({
+    type: "custom",
+    sceneId: "s",
+    name: "kit.reply",
+    data: { id: idOf(fake.sent[0]?.data), ok: true, value: 1 },
+  });
+  await tick();
+  expect(settled).toBe(false);
+  expect(pushes).toEqual([]);
+  fake.push("kit.reply", { id: idOf(fake.sent[0]?.data), ok: true, value: 2 });
+  expect(await answer).toBe(2);
+});
+
+test("a transient custom event reaches no push listener", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const pushes: JsonValue[] = [];
+  kit.on("tick", (data) => pushes.push(data));
+  fake.pushTransient({ type: "custom", sceneId: "s", name: "tick", data: 1 });
+  expect(pushes).toEqual([]);
+  fake.push("tick", 2);
+  expect(pushes).toEqual([2]);
+});
+
+test("unsubscribing stops both kinds of kit.onEvent", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const plain: number[] = [];
+  const transient: number[] = [];
+  const offPlain = kit.onEvent(() => plain.push(1));
+  const offTransient = kit.onEvent(() => transient.push(1), {
+    transient: true,
+  });
+  offPlain();
+  offTransient();
+  fake.push("a", 1);
+  fake.pushTransient({ type: "textDelta", text: "x" });
+  expect([plain, transient]).toEqual([[], []]);
+});
+
+test("the same function registered twice with the same option runs once", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  let plain = 0;
+  let transient = 0;
+  const countPlain = () => {
+    plain += 1;
+  };
+  const countTransient = () => {
+    transient += 1;
+  };
+  kit.onEvent(countPlain);
+  kit.onEvent(countPlain);
+  kit.onEvent(countTransient, { transient: true });
+  kit.onEvent(countTransient, { transient: true });
+  fake.push("a", 1);
+  fake.pushTransient({ type: "textDelta", text: "x" });
+  expect([plain, transient]).toEqual([1, 2]);
+});
+
+test("a durable event reaches plain handlers before transient ones", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const seen: string[] = [];
+  kit.onEvent(() => seen.push("transient"), { transient: true });
+  kit.onEvent(() => seen.push("plain"));
+  fake.push("a", 1);
+  expect(seen).toEqual(["plain", "transient"]);
 });
