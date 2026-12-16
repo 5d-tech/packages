@@ -208,7 +208,7 @@ Runs an agent on your machine. The current folder is the default.
 By default, `aex run` boots a runtime image in a
 [microsandbox](https://github.com/microsandbox/microsandbox) microVM, copies
 the agent file into the VM, and starts it. When the agent answers on its
-Portal endpoint, `aex run` prints `Agent ready at http://localhost:<port>`.
+Portal endpoint, `aex run` prints `Agent ready at http://127.0.0.1:<port>`.
 In terminal chat, press `Ctrl+C` twice to stop the run. A headless run stops on one `Ctrl+C`.
 
 Omit [`env.target`](https://github.com/5d-tech/protocols/blob/main/axe/specs/file-format.md#54-the-linuxamd64-glibc-profile)

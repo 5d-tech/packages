@@ -175,6 +175,7 @@ export const DEFAULT_AGRT_IMAGE = "ghcr.io/5d-tech/silver/agrt:latest";
 // the `file://` URL agrt receives stay in sync.
 const AGRT_GUEST_PATH = "/app/agrt";
 const AGRT_LOG_PATH = "/tmp/agrt.log";
+const LOG_BYTES = 64 * 1024;
 
 // Host address the guest port is published on. Loopback, so only this
 // machine can reach the agent.
@@ -1315,7 +1316,7 @@ async function bootAndServe(
       opts,
       { ...ctx, agentBearer },
       sandbox,
-      `http://localhost:${hostPort}`,
+      `http://${PUBLISH_BIND_ADDRESS}:${hostPort}`,
       folders,
       spinner,
     );
@@ -2040,7 +2041,7 @@ export async function dumpAgentLog(
   header: string,
 ): Promise<void> {
   const log = await sandbox
-    .shell(`cat ${AGRT_LOG_PATH} 2>/dev/null || true`)
+    .shell(`tail -c ${LOG_BYTES} ${AGRT_LOG_PATH} 2>/dev/null || true`)
     .catch(() => null);
   const body = log?.stdout()?.trim();
   console.warn(
@@ -2060,18 +2061,25 @@ export function tailAgentLog(sandbox: SandboxLike): () => void {
   let stopped = false;
   let offset = 1; // `tail -c +N` is 1-indexed (byte 1 = start of file).
 
+  const decoder = new TextDecoder();
+  // Keep the cursor in raw bytes. A read can end inside a UTF-8 character.
   const loop = async () => {
     while (!stopped) {
-      const out = await sandbox
-        .shell(`tail -c +${offset} ${AGRT_LOG_PATH} 2>/dev/null || true`)
+      const encoded = await sandbox
+        .shell(
+          `tail -c +${offset} ${AGRT_LOG_PATH} 2>/dev/null | head -c ${LOG_BYTES} | base64 -w0`,
+        )
         .then((r) => r.stdout())
         .catch(() => "");
-      if (out.length > 0) {
-        // The log is guest output: print it with control sequences escaped.
-        process.stdout.write(terminalSafeLog(out));
-        offset += Buffer.byteLength(out);
+      if (stopped) return;
+      const chunk = Buffer.from(encoded, "base64").subarray(0, LOG_BYTES);
+      if (chunk.length) {
+        process.stdout.write(
+          terminalSafeLog(decoder.decode(chunk, { stream: true })),
+        );
+        offset += chunk.length;
       }
-      await sleep(500);
+      await sleep(chunk.length === LOG_BYTES ? 0 : 500);
     }
   };
   void loop();
