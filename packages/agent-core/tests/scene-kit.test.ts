@@ -489,6 +489,17 @@ test("a transient event never reaches a pending call or a push handler", async (
   expect(await answer).toBe(2);
 });
 
+test("a transient custom event reaches no push listener", () => {
+  const fake = fakeHost();
+  const kit = createKit(fake.host, {});
+  const pushes: JsonValue[] = [];
+  kit.on("tick", (data) => pushes.push(data));
+  fake.pushTransient({ type: "custom", sceneId: "s", name: "tick", data: 1 });
+  expect(pushes).toEqual([]);
+  fake.push("tick", 2);
+  expect(pushes).toEqual([2]);
+});
+
 test("unsubscribing stops both kinds of kit.onEvent", () => {
   const fake = fakeHost();
   const kit = createKit(fake.host, {});
