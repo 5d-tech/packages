@@ -16,6 +16,7 @@ import {
   type SceneHostContext,
   type SceneWindowApi,
   sceneMessageForEvent,
+  sceneMessageForTransient,
 } from "./scene-bridge.ts";
 import { SCENE_FILE_NAME_MAX_LENGTH } from "./scene-files.ts";
 import { SCENE_LINK_SCHEMES, SCENE_LINK_URL_MAX_BYTES } from "./scene-links.ts";
@@ -624,4 +625,80 @@ test("hostContextChanged before init, or of another generation, is ignored", () 
   });
   expect(log).toEqual([]);
   expect(scene.hostContext).toEqual(zeroContext);
+});
+
+const delta: AgentEvent = {
+  sessionId: "s",
+  payload: {
+    type: "textDelta",
+    turnId: "t",
+    messageId: "m",
+    contentIndex: 0,
+    text: "hi",
+  },
+};
+const durable: AgentEvent = {
+  sessionId: "s",
+  sequence: 7,
+  payload: { type: "custom", sceneId: "sc", name: "n", data: 1 },
+};
+
+test("a host gets a live event message for a textDelta and nothing for any other transient or durable event", () => {
+  expect(sceneMessageForTransient(delta, generation)).toEqual({
+    v: 1,
+    type: "event",
+    generation,
+    event: delta,
+    replay: false,
+  });
+  expect(sceneMessageForTransient(durable, generation)).toBeUndefined();
+  expect(
+    sceneMessageForTransient(
+      {
+        sessionId: "s",
+        payload: {
+          type: "thinkingDelta",
+          turnId: "t",
+          messageId: "m",
+          text: "x",
+        },
+      },
+      generation,
+    ),
+  ).toBeUndefined();
+  expect(
+    sceneMessageForTransient(
+      {
+        sessionId: "s",
+        payload: { type: "catchUp", turnId: "t", messages: [] },
+      },
+      generation,
+    ),
+  ).toBeUndefined();
+  expect(
+    sceneMessageForTransient({ ...delta, sequence: 3 }, generation),
+  ).toBeUndefined();
+});
+
+test("sceneMessageForEvent still drops a textDelta (guard: callers of it forward durable events only)", () => {
+  expect(sceneMessageForEvent(delta, generation, false, [])).toBeUndefined();
+});
+
+test("a plain onEvent handler gets durable events only and a transient one gets both in order", () => {
+  const { scene, host } = mountBootstrap();
+  const plain: string[] = [];
+  const transient: string[] = [];
+  const name = (event: AgentEvent) => event.payload.type;
+  scene.onEvent((event) => plain.push(name(event)));
+  scene.onEvent((event) => transient.push(name(event)), { transient: true });
+  scene.onEvent((event) => plain.push(`b:${name(event)}`), {});
+  for (const event of [durable, delta, durable]) {
+    const message =
+      sceneMessageForTransient(event, generation) ??
+      sceneMessageForEvent(event, generation, false, []);
+    if (!message) throw new Error("no message");
+    host(message);
+  }
+  expect(plain).toEqual(["custom", "b:custom", "custom", "b:custom"]);
+  expect(transient).toEqual(["custom", "textDelta", "custom"]);
 });

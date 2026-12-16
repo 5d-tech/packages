@@ -457,6 +457,9 @@ with `fileAccess` (for example `["renders/"]`), at the relative URL
 which message an event becomes), and the scene listens with
 `window.scene.onFileAdded` and `onFileRemoved`. `resolveSceneBundle` gives a
 host the version each `{ file }` entry names.
+While a scene is live, a host may also forward each `textDelta` with
+`sceneMessageForTransient(event, generation)`. Only a handler registered with
+`scene.onEvent(fn, { transient: true })` receives it.
 
 A host runs an approved installation with the SDK's host side of the bridge,
 so every host applies the same rules (Portal.md, "Scene host requirements").

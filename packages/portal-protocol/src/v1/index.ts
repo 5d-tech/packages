@@ -159,6 +159,7 @@ export {
   type SceneViewRefusal,
   type SceneWindowApi,
   sceneMessageForEvent,
+  sceneMessageForTransient,
 } from "./scene-bridge.ts";
 export {
   isSceneBundleTextPath,
