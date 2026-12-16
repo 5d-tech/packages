@@ -13,13 +13,21 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packBundle, RESERVED_FILES, unpackBundle } from "@axe-protocol/core";
+import {
+  hashBytes,
+  memorySource,
+  packBundle,
+  RESERVED_FILES,
+  unpackBundle,
+  validateBundle,
+} from "@axe-protocol/core";
 import {
   assertSafeBundleFileName,
   guestBundleUrl,
   packDirToBytes,
   stageBundle,
 } from "../src/cli/bundleStaging";
+import { offerPortableCopy } from "../src/cli/portableCopy";
 import { overlongSummary } from "./fixtures/overlong-summary";
 
 let workDir: string;
@@ -241,4 +249,134 @@ test("a local build missing from the files allowlist fails before VM boot unless
   await mkdir(join(sourceDir, "dist"));
   await writeFile(join(sourceDir, "dist/agent.js"), "");
   await packDirToBytes(sourceDir);
+});
+
+/** Give the existing staging fixture the fields emitted by the old Bun packer. */
+async function stageLegacyScript() {
+  const path = join(sourceDir, "agent.json");
+  await writeFile(
+    path,
+    JSON.stringify({
+      name: "stage-agent",
+      version: "0.3.0",
+      manifestVersion: 1,
+      entrypoint: "bun agent.js",
+      network: "*",
+      env: {
+        requires: ["bun"],
+        target: "linux/amd64-glibc",
+        resources: { memoryMiB: 2048 },
+      },
+    }),
+  );
+  await writeFile(join(sourceDir, "agent.js"), "// test");
+  const packed = await packDirToBytes(sourceDir);
+  const bundleOrDir = join(workDir, packed.fileName);
+  await writeFile(bundleOrDir, packed.bytes);
+  const staged = await stageBundle(bundleOrDir);
+  return {
+    staged,
+    original: packed.bytes,
+    digest: hashBytes(packed.bytes),
+    opts: { bundleOrDir, tui: true },
+    path: join(staged.hostDir, staged.fileName),
+  };
+}
+
+test("only a confirmed copy can remove the target and it preserves permissions and payload", async () => {
+  const { staged, opts, digest, original, path } = await stageLegacyScript();
+  const io = { isTTY: true, pick: async () => "copy", warn() {} };
+  try {
+    for (const choice of ["stop", undefined]) {
+      await expect(
+        offerPortableCopy(opts, staged, digest, {
+          ...io,
+          pick: async () => choice,
+        }),
+      ).rejects.toThrow("cancelled");
+    }
+    await expect(offerPortableCopy(opts, staged, "bad", io)).rejects.toThrow(
+      "changed",
+    );
+    expect(hashBytes(await readFile(path))).toBe(digest);
+    const copy = await offerPortableCopy(opts, staged, digest, io);
+    const bytes = await readFile(path);
+    expect(copy?.sha256).toBe(hashBytes(bytes));
+    expect(copy?.sha256).not.toBe(digest);
+    expect(hashBytes(await readFile(opts.bundleOrDir))).toBe(digest);
+    const verified = await validateBundle(memorySource(bytes));
+    expect(verified.ok).toBe(true);
+    const expected = structuredClone(staged.manifest);
+    delete expected.env.target;
+    expect(verified.manifest).toEqual(expected);
+    expect(copy?.manifest).toEqual(expected);
+    const before = await unpackBundle(original);
+    const after = await unpackBundle(bytes);
+    expect(after.modes).toEqual(before.modes);
+    for (const [name, data] of before.files) {
+      if (name !== "agent.json" && name !== "ai.lock.json")
+        expect(after.files.get(name)).toEqual(data);
+    }
+  } finally {
+    await staged.cleanup();
+  }
+});
+
+test("forced, unattended and incompatible runs never offer a local copy", async () => {
+  const { staged, opts, digest } = await stageLegacyScript();
+  const io = {
+    isTTY: true,
+    async pick() {
+      throw new Error("unexpected prompt");
+    },
+    warn() {},
+  };
+  try {
+    for (const override of [
+      { yes: true },
+      { tui: false },
+      { appleVz: true },
+      { fromExport: "chat" },
+      { resume: true as const },
+    ])
+      expect(
+        await offerPortableCopy({ ...opts, ...override }, staged, digest, io),
+      ).toBeUndefined();
+    expect(
+      await offerPortableCopy(opts, staged, digest, { ...io, isTTY: false }),
+    ).toBeUndefined();
+    for (const change of [
+      { network: "none" as const },
+      { setup: "make" },
+      { entrypoint: "bin/app" },
+      { env: { ...staged.manifest.env, requires: ["cargo"] } },
+      { env: { requires: ["bun"] } },
+    ])
+      expect(
+        await offerPortableCopy(
+          opts,
+          { ...staged, manifest: { ...staged.manifest, ...change } },
+          digest,
+          io,
+        ),
+      ).toBeUndefined();
+  } finally {
+    await staged.cleanup();
+  }
+  for (const [name, data] of [
+    ["binary", "\x7fELF"],
+    ["x.node", "test"],
+    ["x.so.1", "test"],
+  ] as const) {
+    await writeFile(join(sourceDir, name), data);
+    const native = await stageLegacyScript();
+    try {
+      expect(
+        await offerPortableCopy(native.opts, native.staged, native.digest, io),
+      ).toBeUndefined();
+    } finally {
+      await native.staged.cleanup();
+      await rm(join(sourceDir, name));
+    }
+  }
 });

@@ -228,6 +228,14 @@ Both paths use the same pinned release. The Apple VM requires an explicit
 `--api-url` and has no network adapter. It refuses unsupported requests,
 including PIC, general internet access and project mounts.
 
+Some older Bun releases declare both AMD64 and internet access. In terminal
+chat, a configured Apple silicon Mac can offer to run a separate local copy
+of a downloaded release. Choose **Run a local ARM64 copy with internet** only
+if you expect the code to work on ARM64. The CLI removes `env.target` from
+the temporary copy and checks its new lockfile. The download stays unchanged.
+The copy uses local grants, its own sessions and the original network policy.
+The CLI never selects this option automatically, even with `--yes`.
+
 `aex run` sizes the VM from [`env.resources`](https://github.com/5d-tech/protocols/blob/main/axe/specs/file-format.md).
 It starts at 1 vCPU and 1024 MiB of memory and raises each to the agent's
 minimum. A memory request larger than this machine's memory fails before

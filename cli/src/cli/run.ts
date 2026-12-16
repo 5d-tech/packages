@@ -86,7 +86,7 @@ import { pollHealth } from "./health";
 import { isHostLocalUrl } from "./hostLocal";
 import { newEphemeralId } from "./ids";
 import { recordImageCheck, refreshImageInBackground } from "./imageRefresh";
-import { localGuestOptions } from "./localGuest";
+import { localGuest, localGuestOptions } from "./localGuest";
 import {
   type LocalRunResources,
   localRunResources,
@@ -104,6 +104,7 @@ import {
   ModelPinMode,
   PlatformError,
 } from "./platformApi";
+import { offerPortableCopy } from "./portableCopy";
 import {
   type RemoteBundleOptions,
   type ResolvedRemoteBundle,
@@ -584,10 +585,28 @@ async function runLocalAgentWithIO(
   }
   spinner.stop();
   try {
+    const copy =
+      remote?.sha256 &&
+      !opts.sandboxFactory &&
+      localGuest(staged.manifest.env.target, false) === "amd64"
+        ? await offerPortableCopy(runOpts, staged, remote.sha256, io)
+        : undefined;
+    if (copy) {
+      // A derived copy is always a local agent, including PIC minting and grant selection.
+      remote = undefined;
+      staged = { ...staged, manifest: copy.manifest };
+    }
     const launch = await localGuestOptions(runOpts, staged.manifest);
     if (mode.kind === "byo" && !launch.sandboxFactory)
       warnIfHostLocalApiUrl(mode.apiUrl);
-    const agent = await describeRunAgent(runOpts, staged, remote);
+    const agent: RunAgent = copy
+      ? {
+          name: copy.manifest.name,
+          version: copy.manifest.version,
+          sha256: copy.sha256,
+          source: `local-copy:sha256:${copy.sha256}`,
+        }
+      : await describeRunAgent(runOpts, staged, remote);
     const runSession: RunSession = exported
       ? {
           sessionId: exported.sessionId,
@@ -1109,7 +1128,7 @@ interface RunAgent {
   /** SHA-256 of the staged agent file. */
   sha256: string;
   /** An absolute path for a local agent; `agency://agents/<id>` for a
-   * published one, so every ref to it (any version) finds its sessions. */
+   * published one, or the content hash for a temporary local copy. */
   source: string;
 }
 

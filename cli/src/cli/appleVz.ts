@@ -25,7 +25,9 @@ export function checkApplePolicy(
   manifest: Pick<AgentManifest, "env" | "network">,
 ) {
   if (manifest.network !== "none")
-    throw new Error("Apple VM requires network none.");
+    throw new Error(
+      "The Apple VM has no network adapter. This agent requests internet access. Use an x86-64 host or a portable release without env.target.",
+    );
   if (manifest.env.resources?.diskMiB !== undefined)
     throw new Error("Apple VM cannot guarantee a custom disk minimum.");
   if (!opts.apiUrl?.trim() || opts.runtimeProfile)

@@ -64,6 +64,20 @@ refers to the Mac. Treat that choice as permission for the agent to call the
 selected model service. To test an unmarked agent under translation, add
 `--apple-vz`. This option applies the same restrictions as automatic selection.
 
+## Older Bun releases
+
+For a registry release that requires AMD64 and internet access, terminal
+chat can offer a separate ARM64 test run. This requires a direct Bun script
+entrypoint, no setup command and no requirements beyond Bun. The CLI skips
+signed archives, detected ELF files or native libraries, and archives larger
+than 64 MiB compressed or expanded. These checks cannot prove portability.
+
+Only explicit selection creates a temporary, revalidated copy without
+`env.target`. It runs in native microsandbox as a local agent, with separate
+session identity and local permission review. The verified archive stays
+unchanged. The default is to stop. Headless runs, `--yes`, forced Apple VMs,
+explicit resumes and chat imports never select this path.
+
 ## Isolation and limits
 
 - There is no virtual NIC. The private virtio socket channels carry host

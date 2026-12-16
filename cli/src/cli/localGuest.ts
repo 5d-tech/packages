@@ -11,11 +11,21 @@ import type { RunLocalAgentOptions } from "./run";
 type Host = { platform: string; arch: string; home?: string; kernel?: string };
 type Guest = "default" | "arm64" | "amd64";
 
+/** Read only host configuration when choosing the backend. */
+function currentHost(): Host {
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    home: process.env.AEX_VZ_HOME,
+    kernel: process.env.AEX_VZ_KERNEL,
+  };
+}
+
 /** The host opts in. An agent can request an ABI but cannot enable a VM backend. */
 export function localGuest(
   target: AgentManifest["env"]["target"],
   forced: boolean,
-  host: Host,
+  host: Host = currentHost(),
 ): Guest {
   if (host.platform !== "darwin" || host.arch !== "arm64") {
     if (forced) throw new Error("--apple-vz needs Apple silicon.");
@@ -105,12 +115,7 @@ async function preparedImage(
 export async function localGuestOptions(
   opts: RunLocalAgentOptions,
   manifest: Pick<AgentManifest, "env" | "network">,
-  host: Host = {
-    platform: process.platform,
-    arch: process.arch,
-    home: process.env.AEX_VZ_HOME,
-    kernel: process.env.AEX_VZ_KERNEL,
-  },
+  host: Host = currentHost(),
 ): Promise<RunLocalAgentOptions> {
   if (opts.sandboxFactory) return opts;
   const { home, kernel } = host;
