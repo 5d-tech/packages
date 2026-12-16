@@ -54,6 +54,8 @@
   "overrides": [
     {
       "includes": [
+        "cli/index.ts",
+        "cli/src/**",
         "packages/axe-protocol/src/**",
         "packages/pic-protocol/src/**",
         "!**/*.test.ts"

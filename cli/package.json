@@ -1,0 +1,64 @@
+{
+  "name": "aex-cli",
+  "version": "0.1.0",
+  "description": "Build, pack, check, publish and run axe agents with the aex command",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "aex": "./dist/aex.mjs"
+  },
+  "files": [
+    "dist/aex.mjs",
+    "dist/scenes/*.js",
+    "dist/scenes/renderer.mjs",
+    "dist/scenes/raw/main.cjs",
+    "dist/scenes/raw/build.sh",
+    "dist/scenes/raw/shm.c",
+    "dist/scenes/raw/pixel.cjs",
+    "dist/scenes/raw/build-pixel.sh",
+    "dist/scenes/raw/presenter/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "bun run index.ts",
+    "build": "bun scripts/build.ts",
+    "prepack": "bun run build",
+    "test": "bun test",
+    "smoke:node": "bun scripts/smoke-node.ts",
+    "typecheck": "tsc --noEmit",
+    "format": "biome check --write .",
+    "link": "bun run build && bun link",
+    "unlink": "bun unlink"
+  },
+  "dependencies": {
+    "microsandbox": "0.8.2",
+    "playwright-core": "1.64.1"
+  },
+  "optionalDependencies": {
+    "@superradcompany/microsandbox-darwin-arm64": "0.8.2",
+    "@superradcompany/microsandbox-linux-arm64-gnu": "0.8.2",
+    "@superradcompany/microsandbox-linux-x64-gnu": "0.8.2",
+    "@superradcompany/microsandbox-win32-arm64-msvc": "0.8.2",
+    "@superradcompany/microsandbox-win32-x64-msvc": "0.8.2"
+  },
+  "devDependencies": {
+    "@5d-tech/agent-core": "workspace:*",
+    "@5d-tech/scene-loop": "workspace:*",
+    "@axe-protocol/core": "workspace:*",
+    "@earendil-works/pi-tui": "1.0.4",
+    "@pic-protocol/core": "workspace:*",
+    "@portal-protocol/core": "workspace:*",
+    "@types/bun": "latest",
+    "@types/react": "^19.2.0",
+    "commander": "^12.1.0",
+    "ink": "^7.1.1",
+    "react": "^19.2.0",
+    "string-width": "8.3.0",
+    "tar-stream": "^3.2.2",
+    "typescript": "^6",
+    "wrap-ansi": "10.0.2",
+    "zod": "^4.4.3"
+  }
+}

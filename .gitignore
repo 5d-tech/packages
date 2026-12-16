@@ -6,3 +6,6 @@ coverage/
 .DS_Store
 .env
 .env.*
+
+# Scratch scaffolds of cli/tests/init.test.ts (removed after each run).
+cli/tests/.scaffold-*/

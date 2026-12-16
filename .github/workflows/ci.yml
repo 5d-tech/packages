@@ -65,6 +65,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run test
 
+      - name: Build and smoke-test aex under Node
+        # The one check that runs the shipped aex under Node, not Bun.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run smoke:node
+
       - name: Pack for npm
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run pack:npm

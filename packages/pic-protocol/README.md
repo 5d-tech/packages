@@ -4,7 +4,7 @@
 through the model broker and runtime MCP profile (RT). A host can assemble a
 provider from this Node-compatible library, as `aex run --pic personal` does
 for a profile named `personal`. For CLI setup, run `aex setup`, then
-`aex pic list` to see the saved choices. The [CLI guide](https://github.com/5d-tech/protocols/blob/main/cli/README.md#local-pic-providers)
+`aex pic list` to see the saved choices. The [CLI guide](../../cli/README.md#local-pic-providers)
 covers provider accounts, credentials and scripted configuration.
 The [AEX architecture overview](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/cli/architecture.mdx)
 shows how a host uses a single session with multiple providers.
@@ -113,7 +113,7 @@ For a local agent with an image alias called `art`, use `await input.openProfile
 
 AEX currently exposes only the built-in `agency` profile through `openProfile`, once per launch. AEX releases that session even if module startup fails. The default model stays with Agency. For a published reference, Agency checks the whole released manifest. Run the local bundle to delegate individual aliases.
 
-See [the complete OpenRouter example](https://github.com/5d-tech/protocols/blob/main/cli/examples/agency-images.mjs) and [AEX registration instructions](https://github.com/5d-tech/protocols/blob/main/cli/README.md#use-a-custom-pic).
+See [the complete OpenRouter example](../../cli/examples/agency-images.mjs) and [AEX registration instructions](../../cli/README.md#use-a-custom-pic).
 
 ## Combine two PIC providers
 
