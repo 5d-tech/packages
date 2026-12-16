@@ -195,54 +195,90 @@ export function createKit(
   let announced = false;
   const parts = new Parts();
   let status: SceneStatus = { mode: "replay", busy: true, visible: true };
+  let receivedStatus = false;
   let count = 0;
 
-  // The outbox: a send the host refuses for now waits here and goes again,
-  // in order, once the host can take it.
+  // The host takes one command at a time. After a refusal, pace the
+  // backlog so retries stay below the bridge's 20 messages per second.
   const held: Send[] = [];
-  let ready = false;
+  let sending = false;
+  let recovering = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  const canSend = () =>
-    status.mode === "live" && !status.busy && status.visible !== false;
+
+  /** Sends the head when the scene can send and the previous attempt is done. */
   const flush = () => {
-    while (ready && held.length > 0) {
-      const next = held.shift();
-      if (next) attempt(next);
+    // A late subscriber may have missed the live status. Let the host
+    // decide until it posts another status. A live host may take calls while busy.
+    if (
+      sending ||
+      retry !== undefined ||
+      (receivedStatus && (status.mode !== "live" || status.visible === false))
+    )
+      return;
+    const send = held.shift();
+    if (send !== undefined) attempt(send);
+  };
+
+  /** Releases the host slot, with a pause while draining a refused backlog. */
+  const finish = (delay = 100) => {
+    sending = false;
+    if (held.length === 0) recovering = false;
+    if (!recovering) {
+      flush();
+      return;
     }
+    retry = setTimeout(() => {
+      retry = undefined;
+      flush();
+    }, delay);
   };
-  const holdAndWait = (send: Send) => {
-    held.unshift(send);
-    ready = false;
-    // Wait for the next status, or half a second: a host may refuse while
-    // it reports itself free.
-    if (retry === undefined)
-      retry = setTimeout(() => {
-        retry = undefined;
-        ready = status.mode === "live";
-        flush();
-      }, 500);
-  };
+
+  /** Sends one command and keeps a retryable refusal at the head. */
   const attempt = (send: Send) => {
-    scene.send(send.name, send.data).then(
-      () => send.accepted(),
+    sending = true;
+    let delivery: ReturnType<SceneHost["send"]>;
+    try {
+      delivery = scene.send(send.name, send.data);
+    } catch (error) {
+      delivery = Promise.reject(error);
+    }
+    delivery.then(
+      () => {
+        send.accepted();
+        finish();
+      },
       (error: Error) => {
         const code = codeOf(error);
-        if (WAIT_CODES.has(code)) holdAndWait(send);
-        else if (code === "delivery-indeterminate" && send.call)
-          holdAndWait(send);
-        else send.reject(new Error(code));
+        if (
+          WAIT_CODES.has(code) ||
+          (code === "delivery-indeterminate" && send.call)
+        ) {
+          if (
+            send.kind !== undefined &&
+            held.some((other) => other.kind === send.kind)
+          )
+            send.reject(new Error("superseded"));
+          else held.unshift(send);
+          recovering = true;
+          // A host can refuse without posting another status update.
+          finish(500);
+        } else {
+          send.reject(new Error(code));
+          finish();
+        }
       },
     );
   };
+
+  /** Adds a send to the outbox and replaces an older held send of its kind. */
   const enqueue = (send: Send) => {
     if (send.kind !== undefined) {
       const index = held.findIndex((other) => other.kind === send.kind);
       const [dropped] = index < 0 ? [] : held.splice(index, 1);
       dropped?.reject(new Error("superseded"));
     }
-    // While the host is refusing, a new send waits behind the others.
-    if (held.length > 0 || retry !== undefined) held.push(send);
-    else attempt(send);
+    held.push(send);
+    flush();
   };
 
   const newId = () => {
@@ -417,6 +453,7 @@ export function createKit(
   scene.onStatus((next) => {
     const wasBusy = status.busy;
     status = next;
+    receivedStatus = true;
     // Once per load, the agent hears that the scene is mounted and live:
     // what it waits for before a request.
     if (next.mode === "live" && !announced) {
@@ -429,7 +466,6 @@ export function createKit(
           console.error(`kit: the agent refused kit.ready: ${codeOf(error)}`),
         );
     }
-    ready = canSend();
     flush();
     if (wasBusy !== next.busy) setBusy(next.busy);
   });

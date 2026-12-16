@@ -2,7 +2,7 @@
 // outbox, slots, cues, parts, jobs and the delayed busy sign. Also the
 // schema checker both sides share, and the built script being up to date.
 
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { JsonObject, JsonValue } from "@portal-protocol/core/v1";
 import { sceneKitBundle } from "../scripts/scene-kit-bundle.ts";
@@ -21,6 +21,7 @@ function fakeHost() {
   const sent: { name: string; data: JsonValue }[] = [];
   let onEvent: (event: SceneEvent, replay: boolean) => void = () => {};
   let onStatus: (status: SceneStatus) => void = () => {};
+  const attempts: { name: string; data: JsonValue; at: number }[] = [];
   const refusals: string[] = [];
   const readies: JsonValue[] = [];
   const host: SceneHost = {
@@ -36,6 +37,7 @@ function fakeHost() {
         readies.push(data);
         return { sequence: 0 };
       }
+      attempts.push({ name, data, at: Date.now() });
       const refusal = refusals.shift();
       if (refusal) throw new Error(refusal);
       sent.push({ name, data });
@@ -46,6 +48,7 @@ function fakeHost() {
   return {
     host,
     sent,
+    attempts,
     refusals,
     readies,
     status: (status: SceneStatus) => onStatus(status),
@@ -104,6 +107,58 @@ test("a call resolves with the agent's reply, checked against the contract", asy
   await expect(refused).rejects.toThrow("no");
 });
 
+test("a call reaches an already live host without another status update", async () => {
+  const fake = fakeHost();
+  // The host posted its live status before the kit subscribed.
+  fake.status(live);
+  const kit = createKit(fake.host);
+
+  // Guard, not a regression test: the kit before 5D-1127 also sends the
+  // first call here. The late subscriber's refused first send is the test
+  // after this one.
+  const answer = kit.call("add", { by: 2 });
+  expect(fake.sent.map(({ name }) => name)).toEqual(["add"]);
+  fake.push("kit.reply", { id: idOf(fake.sent[0]?.data), ok: true, value: 2 });
+  expect(await answer).toBe(2);
+});
+
+test("a late kit whose first send is refused sends again after the pause", async () => {
+  jest.useFakeTimers();
+  try {
+    const fake = fakeHost();
+    // The host posted its live status before the kit subscribed, so the kit
+    // never receives a status. Regression (5D-1127): the retry used to wait
+    // for a status the kit never got, so the refused call never went again.
+    fake.status(live);
+    const kit = createKit(fake.host);
+    fake.refusals.push("not-ready-or-busy");
+
+    const answer = kit.call("add", { by: 2 });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(1);
+    expect(fake.sent).toHaveLength(0);
+
+    jest.advanceTimersByTime(499);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(1);
+
+    jest.advanceTimersByTime(1);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(2);
+    expect(idOf(fake.attempts[1]?.data)).toBe(idOf(fake.attempts[0]?.data));
+    expect(fake.sent).toHaveLength(1);
+
+    fake.push("kit.reply", {
+      id: idOf(fake.sent[0]?.data),
+      ok: true,
+      value: 2,
+    });
+    expect(await answer).toBe(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("a send the host refuses while busy waits and goes again, and only the newest of a kind waits", async () => {
   const fake = fakeHost();
   const kit = createKit(fake.host);
@@ -119,14 +174,149 @@ test("a send the host refuses while busy waits and goes again, and only the newe
   expect(fake.sent).toEqual([{ name: "ask", data: { q: 2 } }]);
 });
 
+test("healthy sends wait for the preceding acknowledgement and need no retry timer", async () => {
+  const fake = fakeHost();
+  const ack = Promise.withResolvers<{ sequence: number }>();
+  const host: SceneHost = {
+    ...fake.host,
+    send(name, data) {
+      if (name === "first") return ack.promise;
+      return fake.host.send(name, data);
+    },
+  };
+  const kit = createKit(host);
+  fake.status(live);
+  await Promise.resolve();
+
+  const first = kit.ask("first");
+  const second = kit.ask("second");
+  expect(fake.attempts).toHaveLength(0);
+  ack.resolve({ sequence: 1 });
+  await first;
+  expect(fake.sent.map(({ name }) => name)).toEqual(["second"]);
+  await second;
+});
+
+test("a synchronous host throw rejects the send and releases the queue", async () => {
+  const fake = fakeHost();
+  const host: SceneHost = {
+    ...fake.host,
+    send(name, data) {
+      if (name === "first") throw new Error("scene-not-active");
+      return fake.host.send(name, data);
+    },
+  };
+  const kit = createKit(host);
+
+  // Guard, not a regression test: the kit before 5D-1127 also passes. It
+  // guards that a throw from the host's send rejects this send and lets the
+  // next one go.
+  await expect(kit.ask("first")).rejects.toThrow("scene-not-active");
+  const second = kit.ask("second", { valid: true });
+  expect(fake.sent).toEqual([{ name: "second", data: { valid: true } }]);
+  await second;
+});
+
+test("a refusal does not put an older send back ahead of its replacement", async () => {
+  jest.useFakeTimers();
+  try {
+    const fake = fakeHost();
+    const ack = Promise.withResolvers<{ sequence: number }>();
+    const host: SceneHost = {
+      ...fake.host,
+      send(name, data) {
+        if (data === 1) return ack.promise;
+        return fake.host.send(name, data);
+      },
+    };
+    const kit = createKit(host);
+    fake.status(live);
+    await Promise.resolve();
+
+    const refusals: string[] = [];
+    const first = kit.ask("save", 1, { latest: true }).catch((error: Error) => {
+      refusals.push(error.message);
+    });
+    const second = kit.ask("save", 2, { latest: true });
+    ack.reject(new Error("not-ready-or-busy"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(refusals).toEqual(["superseded"]);
+    await first;
+    jest.advanceTimersByTime(500);
+    await second;
+    expect(fake.sent.map(({ data }) => data)).toEqual([2]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a busy host gets spaced retries and queued sends finish in order", async () => {
+  jest.useFakeTimers();
+  try {
+    const fake = fakeHost();
+    const kit = createKit(fake.host);
+    fake.status(live);
+    await Promise.resolve();
+
+    // 5D-1127: five concurrent requests used to retry in bursts on status.
+    fake.refusals.push("not-ready-or-busy", "not-ready-or-busy");
+    const requests = [1, 2, 3, 4, 5].map((photo) =>
+      kit.ask("race.photo", photo),
+    );
+    await Promise.resolve();
+    for (let i = 0; i < 5; i++) {
+      fake.status({ ...live, busy: true });
+      fake.status(live);
+      await Promise.resolve();
+    }
+    expect(fake.attempts.map(({ data }) => data)).toEqual([1]);
+
+    jest.advanceTimersByTime(499);
+    expect(fake.attempts).toHaveLength(1);
+    jest.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(fake.attempts.map(({ data }) => data)).toEqual([1, 1]);
+
+    fake.status({ ...live, visible: false });
+    jest.advanceTimersByTime(500);
+    expect(fake.attempts).toHaveLength(2);
+    fake.status({ ...live, mode: "readOnly" });
+    expect(fake.attempts).toHaveLength(2);
+    fake.status({ ...live, busy: true });
+
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+      jest.advanceTimersByTime(100);
+    }
+    expect(fake.attempts.map(({ data }) => data)).toEqual([
+      1, 1, 1, 2, 3, 4, 5,
+    ]);
+    expect(fake.sent.map(({ data }) => data)).toEqual([1, 2, 3, 4, 5]);
+    const times = fake.attempts.map(({ at }) => at);
+    for (const [index, at] of times.entries())
+      expect(at - (times[index - 1] ?? at - 100)).toBeGreaterThanOrEqual(100);
+    await Promise.all(requests);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test("a call whose delivery is uncertain is sent again; other refusals reject", async () => {
   const fake = fakeHost();
   const kit = createKit(fake.host);
   fake.status(live);
   fake.refusals.push("delivery-indeterminate");
-  void kit.call("add", null);
+  const answer = kit.call("add", null);
   await tick(600);
   expect(fake.sent).toHaveLength(1);
+  expect(fake.attempts).toHaveLength(2);
+  const data = fake.sent[0]?.data;
+  expect(data).toEqual({ id: expect.any(String), args: null });
+  const id = idOf(data);
+  expect(idOf(fake.attempts[0]?.data)).toBe(id);
+  fake.push("kit.reply", { id, ok: true, value: 2 });
+  expect(await answer).toBe(2);
   fake.refusals.push("scene-not-active");
   await expect(kit.ask("ask", null)).rejects.toThrow("scene-not-active");
 });
