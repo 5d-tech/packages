@@ -10,7 +10,7 @@ import {
   parseLockfile,
   RESERVED_FILES,
   serializeLockfile,
-  unpackBundle,
+  type UnpackedBundle,
   validateBundle,
   ZIP_ENTRY_MODE_EXECUTABLE,
 } from "@axe-protocol/core";
@@ -39,10 +39,7 @@ function candidate(opts: RunLocalAgentOptions, { manifest }: StagedBundle) {
 }
 
 /** Rebuild the manifest and its lock entry. Preserve all other file bytes and modes. */
-async function repack({
-  files,
-  modes,
-}: Awaited<ReturnType<typeof unpackBundle>>) {
+async function repack({ files, modes }: UnpackedBundle) {
   const original = files.get(RESERVED_FILES.manifest);
   const lockBytes = files.get(RESERVED_FILES.lockfile);
   if (!original || !lockBytes) throw new Error("Missing bundle metadata.");
@@ -90,10 +87,12 @@ export async function offerPortableCopy(
   const limits = { ...BUNDLE_LIMITS, maxTotalDecompressedBytes: copyLimit };
   const verified = await validateBundle(source, {
     limits,
+    collectUnsignedUpToBytes: copyLimit,
+    computeArchiveSha256: false,
     enforceSummaryLimit: false,
   });
-  if (!verified.ok || verified.signed) return;
-  const bundle = await unpackBundle(input, limits);
+  const bundle = verified.unpacked;
+  if (!verified.ok || verified.signed || !bundle) return;
   // The absence of native libraries is a useful screen, never proof of portability.
   for (const [name, bytes] of bundle.files) {
     if (
@@ -122,8 +121,13 @@ export async function offerPortableCopy(
   const result = await validateBundle(memorySource(bytes), {
     enforceSummaryLimit: false,
   });
-  if (!result.ok || !result.manifest || result.manifest.env.target)
+  if (
+    !result.ok ||
+    !result.archiveSha256 ||
+    !result.manifest ||
+    result.manifest.env.target
+  )
     throw new Error("Could not validate the local copy.");
   await writeFile(path, bytes);
-  return { manifest: result.manifest, sha256: hashBytes(bytes) };
+  return { manifest: result.manifest, sha256: result.archiveSha256 };
 }

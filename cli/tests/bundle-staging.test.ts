@@ -283,6 +283,28 @@ async function stageLegacyScript() {
   };
 }
 
+test("validation shares the verified bytes and modes only inside the collection budget", async () => {
+  const { original, staged } = await stageLegacyScript();
+  try {
+    const expected = await unpackBundle(original);
+    const total = Array.from(expected.files.values()).reduce(
+      (sum, file) => sum + file.length,
+      0,
+    );
+    for (const budget of [undefined, total - 1, total, total + 1]) {
+      const result = await validateBundle(memorySource(original), {
+        collectUnsignedUpToBytes: budget,
+      });
+      expect(result.ok).toBe(true);
+      expect(result.unpacked).toEqual(
+        budget && budget >= total ? expected : undefined,
+      );
+    }
+  } finally {
+    await staged.cleanup();
+  }
+});
+
 test("only a confirmed copy can remove the target and it preserves permissions and payload", async () => {
   const { staged, opts, digest, original, path } = await stageLegacyScript();
   const io = { isTTY: true, pick: async () => "copy", warn() {} };

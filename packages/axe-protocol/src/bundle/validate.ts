@@ -29,6 +29,7 @@ import {
   parseManifest,
   summaryLengthError,
 } from "../manifest";
+import type { UnpackedBundle } from "../unpack";
 import {
   type RandomAccessSource,
   readDirectory,
@@ -85,6 +86,8 @@ export interface BundleIssue {
 }
 
 export interface ValidateBundleOptions {
+  /** Optionally retain unsigned files during validation, within this total byte budget. */
+  collectUnsignedUpToBytes?: number;
   /** Caps to enforce. Defaults to `BUNDLE_LIMITS` from `limits.ts`. */
   limits?: BundleLimits;
   /**
@@ -102,6 +105,8 @@ export interface ValidateBundleOptions {
 }
 
 export interface ValidateBundleResult {
+  /** Present only for a valid, unsigned archive within the requested collection budget. */
+  unpacked?: UnpackedBundle;
   /** True when no issues were found. */
   ok: boolean;
   /** All problems found, in detection order. Empty when `ok`. */
@@ -441,6 +446,12 @@ export async function validateBundle(
   }
   if (issues.length > 0) return result;
 
+  const collect =
+    !result.signed &&
+    totalDeclaredBytes <= (opts.collectUnsignedUpToBytes ?? -1);
+  const files = new Map<string, Uint8Array>();
+  if (collect) files.set(lockfileEntry.path, lockfileBytes);
+
   // Per-file streaming verification: inflate each declared entry with its
   // declared size as a hard output budget, hashing as we go.
   for (const decl of lockfile.files) {
@@ -449,10 +460,23 @@ export async function validateBundle(
     const hasher = createHash("sha256");
     let produced: number;
     try {
-      produced = await streamEntryData(source, entry, {
-        maxOutputBytes: decl.size,
-        onData: (chunk) => hasher.update(chunk),
-      });
+      if (entry === manifestEntry) {
+        produced = manifestBytes.length;
+        hasher.update(manifestBytes);
+        if (collect) files.set(entry.path, manifestBytes);
+      } else {
+        const bytes = collect ? new Uint8Array(decl.size) : undefined;
+        let offset = 0;
+        produced = await streamEntryData(source, entry, {
+          maxOutputBytes: decl.size,
+          onData: (chunk) => {
+            hasher.update(chunk);
+            bytes?.set(chunk, offset);
+            offset += chunk.length;
+          },
+        });
+        if (bytes) files.set(entry.path, bytes);
+      }
     } catch (err) {
       if (err instanceof ZipError) {
         issues.push(zipErrorToIssue(err));
@@ -493,5 +517,13 @@ export async function validateBundle(
   }
 
   result.ok = issues.length === 0;
+  if (result.ok && collect) {
+    result.unpacked = {
+      files,
+      modes: new Map(
+        directory.entries.map((entry) => [entry.path, entry.mode]),
+      ),
+    };
+  }
   return result;
 }
