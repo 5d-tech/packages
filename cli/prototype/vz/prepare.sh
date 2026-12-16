@@ -36,14 +36,21 @@ zig cc -target aarch64-linux-musl -Os -static -s init.c -o "$work/init"
 cp guest.py "$work/"
 container=$(docker create --platform linux/amd64 --network none "$sourceImage")
 docker export -o "$work/seed.tar" "$container"
-docker run --rm --network none --platform linux/arm64 -v "$work:/out" debian:bookworm sh -ec '
+builder=debian@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+docker run --rm --network none --platform linux/arm64 -v "$work:/out" "$builder" sh -ec '
 mkdir /rootfs
 tar -xf /out/seed.tar -C /rootfs
 cp /out/init /out/guest.py /rootfs/
 chmod 755 /rootfs/init
 truncate -s 6G /out/guest.ext4
 mkfs.ext4 -q -F -m 0 -d /rootfs /out/guest.ext4'
+chmod 600 "$work/guest.ext4"
+disk=$("$AEX_VZ_HOME/aex-vz" --disk-digest "$work/guest.ext4")
+shim=$(cat init.c guest.py | shasum -a 256 | cut -d' ' -f1)
+jq -n --arg image "$sourceImage" --arg shim "$shim" --arg disk "$disk" \
+  '{image: $image, shim: $shim, disk: $disk}' > "$work/receipt.json"
 mv "$work/guest.ext4" "$seed.ext4"
+mv "$work/receipt.json" "$seed.receipt.json"
 mv "$work/index.json" "$seed.json"
 printf '%s\n' "$image" > "$work/image"
 mv "$work/image" "$AEX_VZ_HOME/image"

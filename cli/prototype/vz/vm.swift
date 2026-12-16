@@ -1,9 +1,76 @@
 // One Apple Virtualization VM per run. The guest has no virtual network card.
+import CryptoKit
 import Foundation
 import Virtualization
 
+/// Hash the logical length and each allocated range, including its position.
+/// APFS clones preserve sparse ranges. Never read gigabytes of empty space.
+func diskDigest(_ path: String) throws -> String {
+    let fd = open(path, O_RDONLY | O_NOFOLLOW)
+    guard fd >= 0 else { throw Failure("Cannot read the prepared disk") }
+    defer { close(fd) }
+    let size = lseek(fd, 0, SEEK_END)
+    guard size == 6 * 1024 * 1024 * 1024 else { throw Failure("Unexpected disk size") }
+    var hash = SHA256()
+    withUnsafeBytes(of: size.bigEndian) { hash.update(bufferPointer: $0) }
+    var offset: off_t = 0
+    var buffer = [UInt8](repeating: 0, count: 1024 * 1024)
+    while offset < size {
+        let start = lseek(fd, offset, SEEK_DATA)
+        if start == -1 && errno == ENXIO { break }
+        guard start >= offset else { throw Failure("Cannot locate disk data") }
+        let end = lseek(fd, start, SEEK_HOLE)
+        guard end > start && end <= size else { throw Failure("Cannot locate disk hole") }
+        withUnsafeBytes(of: start.bigEndian) { hash.update(bufferPointer: $0) }
+        withUnsafeBytes(of: end.bigEndian) { hash.update(bufferPointer: $0) }
+        offset = start
+        while offset < end {
+            let count = pread(fd, &buffer, min(buffer.count, Int(end - offset)), offset)
+            guard count > 0 else { throw Failure("Cannot hash disk") }
+            buffer.withUnsafeBytes { hash.update(bufferPointer: UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+            offset += off_t(count)
+        }
+    }
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
+}
+
+/// Keep clones beside the seed on the same volume. Only reclaim names owned
+/// by a dead helper. Never follow a directory or remove a live helper's disk.
+func privateDisk(_ seed: String, digest: String) throws -> String {
+    let dir = URL(fileURLWithPath: seed).deletingLastPathComponent().appendingPathComponent(".aex-runs")
+    if mkdir(dir.path, 0o700) != 0 && errno != EEXIST {
+        throw Failure("Cannot create private VM disk directory")
+    }
+    var info = stat()
+    guard lstat(dir.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR,
+          info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
+        throw Failure("Unsafe VM disk directory")
+    }
+    let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+    for name in files where name.hasPrefix("run-") && name.hasSuffix(".ext4") {
+        guard let pid = pid_t(name.dropFirst(4).dropLast(5)), pid > 0,
+              name == "run-\(pid).ext4" else { continue }
+        if pid == getpid() || (kill(pid, 0) == -1 && errno == ESRCH) {
+            unlink(dir.appendingPathComponent(name).path)
+        }
+    }
+    let path = dir.appendingPathComponent("run-\(getpid()).ext4").path
+    guard clonefile(seed, path, UInt32(CLONE_NOFOLLOW)) == 0 else {
+        throw Failure("Cannot clone the disk. Prepare the image on APFS.")
+    }
+    do {
+        guard try diskDigest(path) == digest else {
+            throw Failure("Prepared disk digest mismatch. Run prepare.sh again.")
+        }
+        return path
+    } catch {
+        unlink(path)
+        throw error
+    }
+}
+
 /// Construct the Linux machine from a private disk clone and three explicit shares.
-func machine(_ args: [String]) throws -> VZVirtualMachine {
+func machine(_ args: [String], disk: String) throws -> VZVirtualMachine {
     guard VZVirtualMachine.isSupported, VZLinuxRosettaDirectoryShare.availability == .installed else {
         throw Failure("Apple virtualization and Linux Intel translation must be available")
     }
@@ -14,7 +81,7 @@ func machine(_ args: [String]) throws -> VZVirtualMachine {
     loader.commandLine = "console=hvc0 root=/dev/vda rootfstype=ext4 rw rootwait init=/init quiet panic=1"
     config.bootLoader = loader
     config.storageDevices = [VZVirtioBlockDeviceConfiguration(attachment:
-        try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: args[2]), readOnly: false))]
+        try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: disk), readOnly: false))]
     let console = VZVirtioConsoleDeviceSerialPortConfiguration()
     console.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
                                                            fileHandleForWriting: .standardError)
@@ -80,41 +147,66 @@ func copyStream(_ src: Int32, _ dst: Int32) {
 }
 
 /// Hold the VZ connection until both sides have finished.
-func relay(_ fd: Int32, _ connection: VZVirtioSocketConnection) {
+func relay(_ fd: Int32, _ connection: VZVirtioSocketConnection, _ slots: DispatchSemaphore,
+           model: Bool = false) {
     let guest = connection.fileDescriptor
     _ = fcntl(guest, F_SETFL, fcntl(guest, F_GETFL) & ~O_NONBLOCK)
+    // A peer that stops reading must not hold a worker in write indefinitely.
+    var timeout = timeval(tv_sec: 30, tv_usec: 0)
+    for socket in [guest, fd] {
+        _ = setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    }
     let group = DispatchGroup()
     let workers = DispatchQueue.global(qos: .userInitiated)
-    workers.async(group: group) { copyStream(fd, guest) }
+    workers.async(group: group) {
+        copyStream(fd, guest)
+        // Model requests use one exchange per socket. Wake the reverse worker
+        // even when the guest ignores the broker closing a timed-out request.
+        if model {
+            shutdown(fd, SHUT_RDWR)
+            shutdown(guest, SHUT_RDWR)
+        }
+    }
     workers.async(group: group) { copyStream(guest, fd) }
     group.notify(queue: .main) {
         close(fd)
         connection.close()
+        slots.signal()
     }
 }
 
 /// Only guest-initiated traffic to this port can reach the host's model broker.
 final class Broker: NSObject, VZVirtioSocketListenerDelegate {
+    private let slots = DispatchSemaphore(value: 8)
     /// Only the broker socket accepts a guest dial.
     func listener(_ listener: VZVirtioSocketListener, shouldAcceptNewConnection connection: VZVirtioSocketConnection,
                   from socketDevice: VZVirtioSocketDevice) -> Bool {
-        guard let fd = try? endpoint("model", listening: false) else { return false }
-        relay(fd, connection)
+        guard slots.wait(timeout: .now()) == .success else { return false }
+        guard let fd = try? endpoint("model", listening: false) else {
+            slots.signal()
+            return false
+        }
+        relay(fd, connection, slots, model: true)
         return true
     }
 }
 
 /// Accept local connections in the private directory and dial one fixed guest port.
 func expose(_ name: String, _ port: UInt32, _ device: VZVirtioSocketDevice) throws -> DispatchSourceRead {
+    // Reserve separate capacity for control even when Portal is busy.
+    let slots = DispatchSemaphore(value: name == "portal" ? 12 : 2)
     let socket = try endpoint(name, listening: true)
     let source = DispatchSource.makeReadSource(fileDescriptor: socket, queue: .main)
     source.setEventHandler {
         let fd = accept(socket, nil, nil)
         if fd < 0 { return }
+        guard slots.wait(timeout: .now()) == .success else { close(fd); return }
         device.connect(toPort: port) { result in
             switch result {
-            case .success(let connection): relay(fd, connection)
-            case .failure: close(fd)
+            case .success(let connection): relay(fd, connection, slots)
+            case .failure:
+                close(fd)
+                slots.signal()
             }
         }
     }
@@ -150,11 +242,19 @@ func fatal(_ error: Error) -> Never {
     exit(1)
 }
 
-guard CommandLine.arguments.count == 8 else { exit(2) }
+let args = CommandLine.arguments
+if args.count == 3 && args[1] == "--disk-digest" {
+    do { print(try diskDigest(args[2])) } catch { fatal(error) }
+    exit(0)
+}
+guard args.count == 9 else { exit(2) }
 signal(SIGPIPE, SIG_IGN)
 let lifecycle = Lifecycle()
 let vm: VZVirtualMachine
-do { vm = try machine(CommandLine.arguments) } catch { fatal(error) }
+let disk: String
+do { disk = try privateDisk(args[2], digest: args[8]) } catch { fatal(error) }
+atexit { unlink(disk) }
+do { vm = try machine(args, disk: disk) } catch { fatal(error) }
 vm.delegate = lifecycle
 FileHandle.standardInput.readabilityHandler = { handle in
     if handle.availableData.isEmpty { exit(0) }
@@ -162,6 +262,8 @@ FileHandle.standardInput.readabilityHandler = { handle in
 vm.start { result in
     do {
         try result.get()
+        // VZ now owns the open file. The kernel reclaims it even on SIGKILL.
+        guard unlink(disk) == 0 else { throw Failure("Cannot detach disposable disk") }
         try lifecycle.start(vm)
     } catch { fatal(error) }
 }

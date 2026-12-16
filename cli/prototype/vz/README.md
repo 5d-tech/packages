@@ -24,7 +24,9 @@ binfmt_misc. The local test used macOS 27, Zig 0.17.1 and Linux 6.18.58.
 Use a kernel and image you trust. This prototype does not distribute either.
 
 From the root of the packages repository, set these variables to absolute paths.
-Keep the files on the same APFS volume as the temporary directory.
+Use a private directory on APFS for `AEX_VZ_HOME`. Keep it outside any
+writable project mount. The helper, kernel and disk receipt must be trusted.
+For an older installation, rerun both setup scripts below.
 
 ```sh
 export AEX_VZ_HOME="$HOME/.cache/aex-vz"
@@ -37,11 +39,23 @@ bash cli/prototype/vz/prepare.sh ghcr.io/5d-tech/silver/agrt@sha256:1a3fbd206e68
 
 Use the digest of a trusted multi-platform `agrt` release. Preparation fetches
 the OCI index and checks its SHA-256 digest. It exports the AMD64 image by
-digest and uses a network-isolated ARM64 Debian container to create a sparse
-6 GiB ext4 disk. Only this disk gets the boot files. The shared Dockerfile
-stays unchanged. Each run clones the disk and removes its clone at shutdown.
-Docker is needed only for preparation. Prepare the disk again after changing
-`init.c` or `guest.py`. Rebuild the signed helper after changing `vm.swift`.
+digest and uses a network-isolated ARM64 Debian builder pinned by digest
+to create a sparse 6 GiB ext4 disk. Only this disk gets the boot files.
+The shared Dockerfile stays unchanged. Docker is needed only for preparation.
+
+Preparation records the AMD64 image reference, boot source hash and disk
+digest. Before boot, the CLI checks the image and boot source hash against
+that receipt. The helper requires an APFS clone beside the seed and verifies
+its length, allocated ranges and contents with SHA-256. A changed disk or
+a missing receipt stops the run. A person who can replace both the receipt
+and the disk can change what boots.
+
+The helper unlinks the clone as soon as the VM starts. macOS releases the
+space when the VM closes. The next launch removes clones left by helpers
+that stopped during boot. After changes to `init.c` or `guest.py`, update
+`bootShim` in `appleVz.ts` with the SHA-256 of their concatenated contents
+in that order, rebuild the CLI and prepare the disk again. Rebuild the
+signed helper after changing `vm.swift`.
 
 The CLI checks `--image`, then `AEX_IMAGE`, then the saved image setting.
 With no override, it uses the last prepared index in `$AEX_VZ_HOME/image`.
@@ -85,6 +99,10 @@ explicit resumes and chat imports never select this path.
 - The broker accepts POST to `/v1/chat/completions` and `/v1/responses` only.
   It fixes the upstream URL, drops guest headers, refuses redirects and
   substitutes the provider token on the host. The guest sees a placeholder.
+- Each VM has eight model connections, four simultaneous requests, and
+  separate limits of twelve Portal and two control connections. A model
+  upload has a limit of 8 MiB and 30 seconds. The broker stops waiting after
+  120 seconds without response data. Each received chunk restarts that timer.
 - The staged bundle is read-only. Only the session's state and files
   directories are shared for writing. CPU and memory requests still apply.
 - The prototype rejects general internet, project mounts, custom disk
@@ -93,6 +111,9 @@ explicit resumes and chat imports never select this path.
   It has not had a production security review.
 
 ## Verify
+
+Run `bash cli/prototype/vz/check-disk.sh` to check disk integrity and
+recovery after an interrupted boot. It uses a temporary sparse disk.
 
 Run `bun cli/prototype/vz/smoke.ts /path/to/frame-foundry-0.4.0.axe`.
 It uses a local mock provider, checks the network restrictions, opens a

@@ -2,13 +2,13 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
 import { inferenceRoute, modelBase, modelBroker } from "../src/cli/appleModel";
-import { appleShares, checkApplePolicy } from "../src/cli/appleVz";
+import { appleShares, bootShim, checkApplePolicy } from "../src/cli/appleVz";
 import {
   localGuest,
   localGuestOptions,
@@ -154,6 +154,26 @@ test("both backends use one prepared release and respect the caller's image sele
     await expect(localGuestOptions(override, manifest, host)).rejects.toThrow(
       "pinned",
     );
+    const receipt = {
+      image: `${repo}@${amd.digest}`,
+      shim: bootShim,
+      disk: "c".repeat(64),
+    };
+    const path = `${seed}.receipt.json`;
+    await expect(localGuestOptions(opts, manifest, host)).rejects.toThrow(
+      "receipt",
+    );
+    for (const change of [
+      { image: `${repo}@${arm.digest}` },
+      { shim: "old" },
+      { disk: "" },
+    ]) {
+      await writeFile(path, JSON.stringify({ ...receipt, ...change }));
+      await expect(localGuestOptions(opts, manifest, host)).rejects.toThrow(
+        "receipt",
+      );
+    }
+    await writeFile(path, JSON.stringify(receipt));
     const translated = await localGuestOptions(
       { ...override, image: ref },
       manifest,
@@ -274,5 +294,82 @@ test("the broker strips guest credentials and never follows upstream redirects",
   } finally {
     server.close();
     upstream.stop(true);
+  }
+});
+
+test("the required disk receipt changes whenever the guest boot code changes", async () => {
+  const hash = createHash("sha256");
+  for (const file of ["init.c", "guest.py"]) {
+    hash.update(await readFile(join(import.meta.dir, "../prototype/vz", file)));
+  }
+  expect(hash.digest("hex")).toBe(bootShim);
+});
+
+test("model limits reject excess work and recover after a stalled request", async () => {
+  const seen: string[] = [];
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const provider = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const text = await req.text();
+      seen.push(text);
+      if (text === "feed") {
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            async start(controller) {
+              for (let n = 0; n < 5; n++) {
+                controller.enqueue(Buffer.from("event\n"));
+                await Bun.sleep(80);
+              }
+              controller.close();
+            },
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      if (text === "wait") {
+        started.resolve();
+        await finish.promise;
+      }
+      return new Response("ok");
+    },
+  });
+  const broker = modelBroker(provider.url, undefined, {
+    concurrent: 1,
+    bodyBytes: 4,
+    idleMs: 250,
+  });
+  try {
+    broker.listen(0, "127.0.0.1");
+    await once(broker, "listening");
+    const { port } = z.object({ port: z.number() }).parse(broker.address());
+    const post = (body: string | ReadableStream<Uint8Array>) =>
+      fetch(`http://127.0.0.1:${port}/v1/responses`, {
+        method: "POST",
+        body,
+      });
+    expect((await post("large")).status).toBe(413);
+    const chunks = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Buffer.from("123"));
+        controller.enqueue(Buffer.from("45"));
+        controller.close();
+      },
+    });
+    expect((await post(chunks)).status).toBe(413);
+    const waiting = post("wait");
+    await started.promise;
+    expect((await post("busy")).status).toBe(429);
+    expect((await waiting).status).toBe(504);
+    expect(await (await post("ok")).text()).toBe("ok");
+    // The total stream duration exceeds the idle limit.
+    expect(await (await post("feed")).text()).toBe("event\n".repeat(5));
+    expect(seen).toEqual(["wait", "ok", "feed"]);
+  } finally {
+    finish.resolve();
+    broker.close();
+    provider.stop(true);
   }
 });

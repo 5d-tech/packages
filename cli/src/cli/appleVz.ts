@@ -1,7 +1,7 @@
 // Opt-in Apple Virtualization prototype. A signed helper owns a VM with
 // no NIC. Each run gets private Unix sockets and a clone of the seed disk.
-import { execFile, spawn } from "node:child_process";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import {
   createConnection,
   createServer,
@@ -10,7 +10,6 @@ import {
 } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
 import { modelBase, modelBroker } from "./appleModel";
@@ -45,6 +44,10 @@ export function checkApplePolicy(
     );
 }
 
+// SHA-256 of init.c followed by guest.py. The test checks this against the sources.
+export const bootShim =
+  "6a73670637f592b5f58746179d8945e8d738c61f136c2910c6602cc738f2b797";
+
 /** Check the host files before allocating a session. */
 export async function appleOptions(
   opts: RunLocalAgentOptions,
@@ -52,6 +55,24 @@ export async function appleOptions(
   kernel: string,
   disk: string,
 ): Promise<RunLocalAgentOptions> {
+  const receipt = await readFile(
+    disk.replace(/\.ext4$/u, ".receipt.json"),
+    "utf8",
+  )
+    .then((raw) =>
+      z
+        .object({
+          image: z.literal(opts.image),
+          shim: z.literal(bootShim),
+          disk: z.string().regex(/^[0-9a-f]{64}$/u),
+        })
+        .parse(JSON.parse(raw)),
+    )
+    .catch(() => {
+      throw new Error(
+        "Missing or stale Apple VM disk receipt. Run prepare.sh again.",
+      );
+    });
   await Promise.all([
     access(disk),
     access(kernel),
@@ -59,7 +80,7 @@ export async function appleOptions(
   ]);
   return {
     ...opts,
-    sandboxFactory: (spec) => bootApple(home, kernel, disk, spec),
+    sandboxFactory: (spec) => bootApple(home, kernel, disk, receipt.disk, spec),
   };
 }
 
@@ -140,7 +161,7 @@ function execute(dir: string, env: SandboxSpec["env"], command: string) {
 
 /** Forward loopback traffic to the single guest Portal listener. */
 function portalServer(dir: string) {
-  return createServer((client) => {
+  const server = createServer((client) => {
     const guest = createConnection(join(dir, "portal"));
     guest.on("error", () => client.destroy());
     client.on("error", () => guest.destroy());
@@ -148,6 +169,8 @@ function portalServer(dir: string) {
     guest.on("close", () => client.destroy());
     client.pipe(guest).pipe(client);
   });
+  server.maxConnections = 12;
+  return server;
 }
 
 /** Bind the two endpoints before exposing the VM. Track active clients for teardown. */
@@ -171,6 +194,7 @@ async function bootApple(
   home: string,
   kernel: string,
   seed: string,
+  digest: string,
   spec: SandboxSpec,
 ): Promise<SandboxLike> {
   const shares = appleShares(spec);
@@ -182,12 +206,11 @@ async function bootApple(
   };
   const active = new Set<Socket>();
   const dir = await mkdtemp("/private/tmp/aex-vz-");
-  const disk = join(dir, "root.ext4");
   const portal = portalServer(dir);
   const shell = (cmd: string) => execute(dir, env, cmd);
   const lifetime = new AbortController();
   let stopped: Promise<void> = Promise.resolve();
-  /** Reap the helper before removing the private disk and sockets. */
+  /** Reap the helper before removing the private sockets. */
   async function kill() {
     lifetime.abort();
     for (const server of [model, portal]) if (server.listening) server.close();
@@ -196,18 +219,18 @@ async function bootApple(
     await rm(dir, { recursive: true, force: true });
   }
   try {
-    await promisify(execFile)("/bin/cp", ["-c", seed, disk]);
     await listen(model, { path: join(dir, "model") }, active);
     await listen(portal, { host: "127.0.0.1", port: spec.hostPort }, active);
     const child = spawn(
       join(home, "aex-vz"),
       [
         kernel,
-        disk,
+        seed,
         String(spec.vcpus),
         String(spec.memoryMiB),
         spec.bundleHostDir,
         ...shares,
+        digest,
       ],
       {
         cwd: dir,
