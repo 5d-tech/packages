@@ -240,6 +240,22 @@ export function sceneMessageForEvent(
   return { v: 1, type: "event", generation, event, replay };
 }
 
+/**
+ * The `event` message for one live `textDelta` (Portal.md, "Live text
+ * deltas"): `replay` is false, and the event has no `sequence`. Nothing for
+ * any other event, so a host calls it only for an event that
+ * `sceneMessageForEvent` dropped for having no `sequence`. Whether the scene
+ * is live and has opted in is the host's rule.
+ */
+export function sceneMessageForTransient(
+  event: AgentEvent,
+  generation: string,
+): HostToScene | undefined {
+  if (event.sequence !== undefined || event.payload.type !== "textDelta")
+    return undefined;
+  return { v: 1, type: "event", generation, event, replay: false };
+}
+
 /** The bridge message for one `fileAdded` payload. */
 function fileAddedMessage(
   payload: FileAddedEvent,
@@ -410,8 +426,14 @@ export interface SceneWindowApi {
   /** `fn(initialState)`, once, before replay. */
   onInit(fn: (initialState: JsonValue) => void): void;
   /** `fn(event, replay)` for each durable event the scene may receive: the
-   * replay of the log first (`replay` true), then live events. */
-  onEvent(fn: (event: AgentEvent, replay: boolean) => void): void;
+   * replay of the log first (`replay` true), then live events. With
+   * `{ transient: true }` `fn` also gets each `textDelta` the host forwards
+   * while the scene is live (no `sequence`, `replay` false); otherwise it
+   * gets durable events only. */
+  onEvent(
+    fn: (event: AgentEvent, replay: boolean) => void,
+    options?: { transient?: boolean },
+  ): void;
   /** `fn(file, replay)` for each session file added under the scene's
    * declared file access. The file is at `files/<path>` (encoded as in a
    * `files:` reference) under the installation's base. */
@@ -457,7 +479,10 @@ export interface SceneWindowApi {
  * It defines `window.scene`:
  *
  *   scene.onInit(fn)     fn(initialState)       once, before replay
- *   scene.onEvent(fn)    fn(event, replay)      durable and live Portal events
+ *   scene.onEvent(fn, { transient })
+ *                        fn(event, replay)      durable and live Portal events;
+ *                                              also each textDelta when
+ *                                              transient is true (default false)
  *   scene.onFileAdded(fn)   fn({ path, sha256, size, mimeType }, replay)
  *                                              a file under declared file access
  *   scene.onFileRemoved(fn) fn({ path }, replay)
@@ -542,7 +567,7 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
   const fail = (code) => Promise.reject(new Error(code));
   const api = Object.freeze({
     onInit(handler) { handlers.init.push(handler); },
-    onEvent(handler) { handlers.event.push(handler); },
+    onEvent(handler, options) { handlers.event.push({ handler, transient: Boolean(options) && options.transient === true }); },
     onFileAdded(handler) { handlers.fileAdded.push(handler); },
     onFileRemoved(handler) { handlers.fileRemoved.push(handler); },
     onStatus(handler) { handlers.status.push(handler); },
@@ -648,7 +673,7 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
       setHostContext(changedInsets(data.hostContext));
       for (const h of handlers.hostContext) h(hostContext);
     }
-    if (data.type === "event") for (const h of handlers.event) h(data.event, data.replay);
+    if (data.type === "event") for (const h of handlers.event) if (h.transient || data.event.sequence !== undefined) h.handler(data.event, data.replay);
     if (data.type === "fileAdded") for (const h of handlers.fileAdded) h({ path: data.path, sha256: data.sha256, size: data.size, mimeType: data.mimeType }, data.replay);
     if (data.type === "fileRemoved") for (const h of handlers.fileRemoved) h({ path: data.path }, data.replay);
     if (data.type === "status") {
