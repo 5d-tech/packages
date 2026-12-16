@@ -339,7 +339,7 @@ export interface Kit {
   ask<K extends keyof SceneAsks>(name: K, data: SceneAsks[K], options?: SendOptions): Promise<void>;
   cancel(job: string): Promise<void>;
   on<K extends keyof ScenePushes>(name: K, fn: (data: ScenePushes[K], replay: boolean) => void): () => void;
-  onEvent(fn: (event: { sequence?: number; payload: { type: string; [field: string]: Json } }, replay: boolean) => void): () => void;
+  onEvent(fn: (event: { sequence?: number; payload: { type: string; [field: string]: Json } }, replay: boolean) => void, options?: { transient?: boolean }): () => void;
   slot<K extends keyof SceneSlots>(name: K, fn: (value: SceneSlots[K], replay: boolean) => void): () => void;
   get<K extends keyof SceneSlots>(name: K): SceneSlots[K] | undefined;
   onSlot(fn: (name: string, value: Json, replay: boolean) => void): () => void;
