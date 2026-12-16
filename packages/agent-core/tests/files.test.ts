@@ -720,6 +720,47 @@ test("a waiting removal never removes a different version that appears", async (
   }
 });
 
+test("a new spool drops a waiting removal", async () => {
+  const t = await pendingSetup("reset");
+  try {
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    // The spool starts over before v1 reaches the list: the old removal
+    // is not applied.
+    await writeFile(t.spool, "");
+    t.hidden.on = false;
+    await t.follower.poll();
+    await t.follower.poll();
+    expect(t.shas()).toEqual([sha("v1")]);
+    expect(t.calls).toEqual([]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a folded removal also removes the named version when the agent's publish of it lands later", async () => {
+  const t = await pendingSetup("fold-late");
+  t.hidden.on = false;
+  try {
+    await arrive("out/a.txt", "v0");
+    await appendFile(t.spool, t.add("v0"));
+    await t.follower.poll();
+    // The agent's publish of v1 spooled its line, and the removal of v1
+    // followed, before v1 reached the list: the fold removes v0.
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    expect(t.shas()).toEqual([]);
+    // v1 then lands, and its removal is applied.
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await t.follower.poll();
+    expect(t.shas()).toEqual([]);
+    expect(t.calls).toEqual([sha("v0"), sha("v1")]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
 test("a folded removal never removes a different version the agent published meanwhile", async () => {
   const store = new FilesRootStore(root);
   const agent = createAgentServer({

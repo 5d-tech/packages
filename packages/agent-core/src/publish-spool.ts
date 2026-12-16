@@ -29,7 +29,8 @@
 // stays.
 // The agent's own publish writes its spool line before the version reaches
 // the session's list. When a removal of a version published in these lines
-// finds neither that version nor anything removable, it is kept for the next
+// does not remove that version itself (it found nothing, or the fold removed
+// an older version), it is kept for the next
 // RECHECK_POLLS polls (a few seconds at the default interval, longer than that
 // gap and short enough that the usual case, a version the session never had,
 // is dropped at once): if that exact version then shows in the list, it is
@@ -244,12 +245,14 @@ export function followPublishSpool(
             seen === file.sha256 ||
             published.has(`${file.path}\n${file.sha256}`);
           if (!named) continue;
-          let event =
+          const event =
             seen === null
               ? undefined
               : await options.server.removeFile(sessionId, file.path, {
                   ifCurrent: seen,
                 });
+          // Whether the version this line names is gone from the session.
+          let gone = event !== undefined && seen === file.sha256;
           // Nothing was removed: the session had no file at the list, or
           // the path changed since. When the agent now has the very version
           // this line names (it published it itself, after the list), remove
@@ -261,14 +264,14 @@ export function followPublishSpool(
               .listFiles(sessionId)
               .some((f) => f.path === file.path && f.sha256 === file.sha256)
           )
-            event = await options.server.removeFile(sessionId, file.path, {
-              ifCurrent: file.sha256,
-            });
-          // The agent's publish may not have reached the list yet: wait.
-          if (
-            event === undefined &&
-            published.has(`${file.path}\n${file.sha256}`)
-          ) {
+            gone =
+              (await options.server.removeFile(sessionId, file.path, {
+                ifCurrent: file.sha256,
+              })) !== undefined;
+          // The agent's publish of the named version may not have reached
+          // the list yet, whether the fold removed an older version or
+          // nothing was removed: wait for it.
+          if (!gone && published.has(`${file.path}\n${file.sha256}`)) {
             const waiting = pending.get(sessionId) ?? new Map();
             waiting.set(file.path, { file, pollsLeft: RECHECK_POLLS });
             pending.set(sessionId, waiting);
