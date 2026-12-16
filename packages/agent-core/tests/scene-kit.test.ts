@@ -109,14 +109,54 @@ test("a call resolves with the agent's reply, checked against the contract", asy
 
 test("a call reaches an already live host without another status update", async () => {
   const fake = fakeHost();
+  // The host posted its live status before the kit subscribed.
   fake.status(live);
   const kit = createKit(fake.host);
 
-  // The host posted its live status before the kit subscribed.
+  // Guard, not a regression test: the kit before 5D-1127 also sends the
+  // first call here. The late subscriber's refused first send is the test
+  // after this one.
   const answer = kit.call("add", { by: 2 });
   expect(fake.sent.map(({ name }) => name)).toEqual(["add"]);
   fake.push("kit.reply", { id: idOf(fake.sent[0]?.data), ok: true, value: 2 });
   expect(await answer).toBe(2);
+});
+
+test("a late kit whose first send is refused sends again after the pause", async () => {
+  jest.useFakeTimers();
+  try {
+    const fake = fakeHost();
+    // The host posted its live status before the kit subscribed, so the kit
+    // never receives a status. Regression (5D-1127): the retry used to wait
+    // for a status the kit never got, so the refused call never went again.
+    fake.status(live);
+    const kit = createKit(fake.host);
+    fake.refusals.push("not-ready-or-busy");
+
+    const answer = kit.call("add", { by: 2 });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(1);
+    expect(fake.sent).toHaveLength(0);
+
+    jest.advanceTimersByTime(499);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(1);
+
+    jest.advanceTimersByTime(1);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(fake.attempts).toHaveLength(2);
+    expect(idOf(fake.attempts[1]?.data)).toBe(idOf(fake.attempts[0]?.data));
+    expect(fake.sent).toHaveLength(1);
+
+    fake.push("kit.reply", {
+      id: idOf(fake.sent[0]?.data),
+      ok: true,
+      value: 2,
+    });
+    expect(await answer).toBe(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a send the host refuses while busy waits and goes again, and only the newest of a kind waits", async () => {
@@ -168,7 +208,9 @@ test("a synchronous host throw rejects the send and releases the queue", async (
   };
   const kit = createKit(host);
 
-  // A synchronous throw used to leave the host slot occupied.
+  // Guard, not a regression test: the kit before 5D-1127 also passes. It
+  // guards that a throw from the host's send rejects this send and lets the
+  // next one go.
   await expect(kit.ask("first")).rejects.toThrow("scene-not-active");
   const second = kit.ask("second", { valid: true });
   expect(fake.sent).toEqual([{ name: "second", data: { valid: true } }]);
