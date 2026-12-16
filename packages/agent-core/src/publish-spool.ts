@@ -320,8 +320,8 @@ export function followPublishSpool(
           continue;
         }
       } catch (error) {
+        // Kept like a miss: tried again at the next poll, within the limit.
         onError(file, error instanceof Error ? error.message : String(error));
-        continue;
       }
       if (entry.pollsLeft > 1)
         waiting.set(path, { file, pollsLeft: entry.pollsLeft - 1 });

@@ -539,8 +539,11 @@ async function pendingSetup(name: string) {
   const spool = join(root, "..", `${root.split("/").at(-1)}-${name}.jsonl`);
   const hidden = { on: true, once: false };
   const calls: string[] = [];
+  /** `removeFile` throws while `left` is above zero. */
+  const failing = { left: 0 };
   const follower = followPublishSpool({
     file: spool,
+    onError: () => undefined,
     server: {
       sessionIds: () => agent.sessionIds(),
       listFiles: (id) => {
@@ -554,6 +557,10 @@ async function pendingSetup(name: string) {
         agent.announceFile(id, file, options),
       removeFile: (id, path, options) => {
         calls.push(options?.ifCurrent ?? "");
+        if (failing.left > 0) {
+          failing.left -= 1;
+          throw new Error("removeFile failed");
+        }
         return agent.removeFile(id, path, options);
       },
     },
@@ -575,6 +582,7 @@ async function pendingSetup(name: string) {
     session,
     spool,
     hidden,
+    failing,
     calls,
     follower,
     add,
@@ -650,6 +658,40 @@ test("a waiting removal never removes a different version that appears", async (
     await t.follower.poll();
     expect(t.shas()).toEqual([sha("v2")]);
     expect(t.calls).toEqual([]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a recheck that fails keeps its removal waiting for the next poll", async () => {
+  const t = await pendingSetup("throws");
+  try {
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    t.hidden.on = false;
+    t.failing.left = 1;
+    await t.follower.poll();
+    expect(t.shas()).toEqual([sha("v1")]);
+    await t.follower.poll();
+    expect(t.shas()).toEqual([]);
+    expect(t.calls).toEqual([sha("v1"), sha("v1")]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("a recheck that keeps failing stops after the poll limit", async () => {
+  const t = await pendingSetup("throws-forever");
+  try {
+    await t.agent.publishFile(t.session.id, "out/a.txt", bytes("v1"));
+    await appendFile(t.spool, t.add("v1") + t.remove("v1"));
+    await t.follower.poll();
+    t.hidden.on = false;
+    t.failing.left = 100;
+    for (let i = 0; i < 6; i++) await t.follower.poll();
+    expect(t.calls).toHaveLength(3);
+    expect(t.shas()).toEqual([sha("v1")]);
   } finally {
     await t.cleanup();
   }
