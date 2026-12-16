@@ -23,14 +23,14 @@ import {
   resumableOutcome,
   runtimeToolDefinitions,
   type TurnVoice,
-} from "axe-kit";
+} from "@5d-tech/agent-core";
 import type {
   BlockResult,
   JsonObject,
   JsonValue,
   ToolCallHandle,
-} from "portal-protocol/v1";
-import { parseJsonText, textBlock } from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
+import { parseJsonText, textBlock } from "@portal-protocol/core/v1";
 import { type TSchema, Type } from "typebox";
 import { type App, BUILT_IN, mismatch, schemaJson } from "./app.ts";
 import type { Models, RawAnswer } from "./models.ts";
@@ -387,7 +387,7 @@ export class LoopEngine<A, S> {
     options: {
       runtime?: RuntimeTools | undefined;
       /** How turns and tasks wait for the owner to approve a runtime call.
-       * Defaults to axe-kit's `DEFAULT_APPROVAL_WAIT`; tests pass a short
+       * Defaults to @5d-tech/agent-core's `DEFAULT_APPROVAL_WAIT`; tests pass a short
        * one. */
       approvalWait?: ApprovalWaitPolicy | undefined;
       clock?: Clock;
@@ -1326,7 +1326,7 @@ export class LoopEngine<A, S> {
   /**
    * One runtime call of a task, with the wait for the owner's approval that
    * a gated call needs. It paces its retries as a turn's round does
-   * (axe-kit's `createRuntimeRound`): one retry in flight, one every
+   * (@5d-tech/agent-core's `createRuntimeRound`): one retry in flight, one every
    * `pollMs`, at once on a `recheck`, and the task's budget loses the time
    * that really passed, so a recheck from anyone cannot use up the owner's
    * time to decide.

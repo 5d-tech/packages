@@ -1,10 +1,10 @@
-# portal-protocol/pi
+# @portal-protocol/core/pi
 
 Serves a [Pi](https://github.com/earendil-works/pi) agent
 (`@earendil-works/pi-coding-agent`) over Portal. Pi owns the agent: its
 loop, tools, skills, compaction and retries. This entry point of the SDK maps Portal onto
 Pi sessions and does nothing else. It is independent of PIC. For the model broker and the
-runtime tools, see `axe-kit/pi`.
+runtime tools, see `@5d-tech/agent-core/pi`.
 
 ## Modules
 
@@ -49,7 +49,7 @@ With `files` (the SDK server's store and limits), the agent has session files
 
 - Each file a prompt names, as a `resource` attachment or as a `files:`
   reference in its text, adds a note to the prompt text. With `localFile`
-  (for example `FilesRootStore.localPath` from `axe-kit`), the note
+  (for example `FilesRootStore.localPath` from `@5d-tech/agent-core`), the note
   gives the file's local path, and the turn waits for a file that the host is
   still fetching.
 - For a model with image input (`model.input` has `image`), each PNG, JPEG,
@@ -129,7 +129,7 @@ bun run typecheck
 
 ## Rules
 
-- Import only the SDK (`portal-protocol/v1`) and the Pi packages. Nothing in `src/v1` imports from here, so a client that never uses Pi does not load it. No agrt runtime code: that
-  belongs in `axe-kit/pi`.
-- The Pi packages are optional peer dependencies of `portal-protocol`: the agent picks the Pi version.
+- Import only the SDK (`@portal-protocol/core/v1`) and the Pi packages. Nothing in `src/v1` imports from here, so a client that never uses Pi does not load it. No agrt runtime code: that
+  belongs in `@5d-tech/agent-core/pi`.
+- The Pi packages are optional peer dependencies of `@portal-protocol/core`: the agent picks the Pi version.
 - Read what Pi hands over (tool arguments, tool details) as untrusted JSON.

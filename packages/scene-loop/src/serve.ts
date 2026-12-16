@@ -1,5 +1,5 @@
 // Serving an app over Portal: the SDK's `createAgentServer`, with the
-// scene kit (`axe-kit`) for the wire. Events the scene may send are
+// scene kit (`@5d-tech/agent-core`) for the wire. Events the scene may send are
 // the kit's calls, views are its slots, notes and cues are its own, and a
 // turn the loop asks for is a prompt the agent sends itself
 // (`promptAsAgent`), so it is an ordinary turn in the chat.
@@ -25,8 +25,8 @@ import {
   runtimeAccessFrom,
   type SceneCall,
   say,
-} from "axe-kit";
-import { KIT } from "axe-kit/scene";
+} from "@5d-tech/agent-core";
+import { KIT } from "@5d-tech/agent-core/scene";
 import {
   type AgentEvent,
   bearerTokenFromEnv,
@@ -43,7 +43,7 @@ import {
   type SessionFileStore,
   type TurnContext,
   textBlock,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import { type App, BUILT_IN } from "./app.ts";
 import { type Clock, LoopEngine, systemClock } from "./loop.ts";
 import { type EnvModelsOptions, envModels, type Models } from "./models.ts";
@@ -64,7 +64,7 @@ export type ServeOptions = {
   /** Default: the runtime's tools in a sandbox, none elsewhere. */
   runtime?: RuntimeTools;
   /** How turns and tasks wait for the owner to approve a runtime call.
-   * Default: axe-kit's `DEFAULT_APPROVAL_WAIT`. */
+   * Default: @5d-tech/agent-core's `DEFAULT_APPROVAL_WAIT`. */
   approvalWait?: ApprovalWaitPolicy;
   /** Default: in a sandbox with a files folder ($FILES_ROOT), the folder,
    * each file published to the host, which serves it to the scene; else

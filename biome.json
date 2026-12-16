@@ -55,7 +55,7 @@
     {
       "includes": [
         "packages/axe-protocol/src/**",
-        "packages/pic-kit/src/**",
+        "packages/pic-protocol/src/**",
         "!**/*.test.ts"
       ],
       "linter": {

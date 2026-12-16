@@ -7,14 +7,18 @@
 //   expect(t.view("todos")).toEqual([{ text: "milk", done: false }]);
 //   expect(t.turns()).toEqual([]);
 
-import type { ApprovalWaitPolicy, ChatMessage, RuntimeTools } from "axe-kit";
+import type {
+  ApprovalWaitPolicy,
+  ChatMessage,
+  RuntimeTools,
+} from "@5d-tech/agent-core";
 import type {
   AgentEvent,
   BlockResult,
   JsonObject,
   JsonValue,
   ToolCallHandle,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import type { App } from "./app.ts";
 import { explain } from "./explain.ts";
 import { type Clock, LoopEngine, SCENE_CHANGED } from "./loop.ts";

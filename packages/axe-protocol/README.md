@@ -1,4 +1,4 @@
-# axe-protocol
+# @axe-protocol/core
 
 The TypeScript implementation of the axe agent file format. It parses and
 validates `agent.json`, packs a source directory into an
@@ -17,8 +17,8 @@ When this package and a spec disagree, the spec wins; fix the package.
 
 ## Install
 
-The npm package is `axe-protocol`. A package in this repository's Bun workspace
-can depend on it with `"axe-protocol": "workspace:*"`. It is TypeScript
+The npm package is `@axe-protocol/core`. A package in this repository's Bun workspace
+can depend on it with `"@axe-protocol/core": "workspace:*"`. It is TypeScript
 source (`src/index.ts` is the entry); its runtime dependencies are `pako`
 and `zod`.
 
@@ -29,13 +29,13 @@ The code in `src/` runs under Node 22 or later and under Bun. It uses only
 
 | Import | Contents |
 |---|---|
-| `axe-protocol` | Everything below, and the rest of the format: manifest, pack, reader, validate, unpack, lockfile, walker and `files` filter, limits, skills, and the guest environment lists. |
-| `axe-protocol/refs` | The rules for agent names, handles and refs: `isValidAgentName`, `invalidAgentNameReason`, `isValidHandle`, `invalidHandleReason`, `normalizeHandle`, and the ref patterns. |
-| `axe-protocol/mcp-url` | `normalizeMcpHttpUrl`: the canonical form of an MCP server URL in a manifest. Has no Node dependency, so a browser can import it. |
-| `axe-protocol/model-capabilities` | `MODEL_TYPES`, `MODEL_CAPABILITIES`, `IMAGE_CAPABILITIES`, `SPEECH_CAPABILITIES` and the capabilities per model type. Has no dependency, so a browser can import it. |
-| `axe-protocol/request-schema` | `requestSchemaProblems` and `isRequestSchema`: is a document in the request schema profile of `rt://info` ([RuntimeMCP.md](https://github.com/5d-tech/protocols/blob/main/axe/specs/RuntimeMCP.md#request-schemas))? Also the dialect and the keyword list. Has no Node dependency. |
+| `@axe-protocol/core` | Everything below, and the rest of the format: manifest, pack, reader, validate, unpack, lockfile, walker and `files` filter, limits, skills, and the guest environment lists. |
+| `@axe-protocol/core/refs` | The rules for agent names, handles and refs: `isValidAgentName`, `invalidAgentNameReason`, `isValidHandle`, `invalidHandleReason`, `normalizeHandle`, and the ref patterns. |
+| `@axe-protocol/core/mcp-url` | `normalizeMcpHttpUrl`: the canonical form of an MCP server URL in a manifest. Has no Node dependency, so a browser can import it. |
+| `@axe-protocol/core/model-capabilities` | `MODEL_TYPES`, `MODEL_CAPABILITIES`, `IMAGE_CAPABILITIES`, `SPEECH_CAPABILITIES` and the capabilities per model type. Has no dependency, so a browser can import it. |
+| `@axe-protocol/core/request-schema` | `requestSchemaProblems` and `isRequestSchema`: is a document in the request schema profile of `rt://info` ([RuntimeMCP.md](https://github.com/5d-tech/protocols/blob/main/axe/specs/RuntimeMCP.md#request-schemas))? Also the dialect and the keyword list. Has no Node dependency. |
 
-The main parts of `axe-protocol`:
+The main parts of `@axe-protocol/core`:
 
 | Area | Exports | Source |
 |---|---|---|
@@ -52,7 +52,7 @@ The main parts of `axe-protocol`:
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { fileSource, parseManifest, validateBundle } from "axe-protocol";
+import { fileSource, parseManifest, validateBundle } from "@axe-protocol/core";
 
 // Parse and validate a manifest (throws with the reason when it is invalid).
 const manifest = parseManifest(await readFile("my-agent/agent.json", "utf8"));

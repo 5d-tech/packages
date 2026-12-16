@@ -6,15 +6,19 @@
 // runs out as a turn's does. Served over Portal first, then in `testApp`.
 
 import { afterAll, expect, test } from "bun:test";
+import {
+  isRecord,
+  type RuntimeToolOutcome,
+  type RuntimeTools,
+} from "@5d-tech/agent-core";
+import { openScene, serveFetch } from "@5d-tech/agent-core/testing";
 import { type Loop, sceneApp, serveApp } from "@5d-tech/scene-loop";
 import { testApp } from "@5d-tech/scene-loop/testing";
-import { isRecord, type RuntimeToolOutcome, type RuntimeTools } from "axe-kit";
-import { openScene, serveFetch } from "axe-kit/testing";
 import {
   AgentClient,
   type AgentEvent,
   type JsonObject,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import { Type } from "typebox";
 
 const closers: (() => Promise<void>)[] = [];

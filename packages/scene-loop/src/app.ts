@@ -1,8 +1,8 @@
 // Declaring an app: `sceneApp` checks the definition and keeps it typed;
 // `defineWorker` declares one model call with a fixed role.
 
-import { type Schema, schemaError } from "axe-kit/scene";
-import { type JsonValue, parseJsonText } from "portal-protocol/v1";
+import { type Schema, schemaError } from "@5d-tech/agent-core/scene";
+import { type JsonValue, parseJsonText } from "@portal-protocol/core/v1";
 import type { Static, TSchema } from "typebox";
 import { modelJson } from "./models.ts";
 import type { AnyEventDef, AppDef, Worker } from "./types.ts";

@@ -27,7 +27,7 @@ import {
   resolveFileReference,
   type SessionFileContent,
   type TranscriptBlock,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 
 /** The image types a model takes as image input. */
 export const IMAGE_INPUT_TYPES: ReadonlySet<string> = new Set([
@@ -49,7 +49,7 @@ export type SessionFileReader = (
 
 /** The local path of one session file version, once it is present; undefined
  * when it does not arrive. `FilesRootStore.localPath` from
- * `axe-kit` is one. */
+ * `@5d-tech/agent-core` is one. */
 export type LocalFileLookup = (
   path: string,
   sha256?: string,

@@ -11,8 +11,12 @@
 //           schedules a turn and never waits for one;
 //   tasks   background work; it never changes state, it emits events.
 
-import type { ChatMessage, PendingToolCall, RuntimeImage } from "axe-kit";
-import type { JsonObject, JsonValue } from "portal-protocol/v1";
+import type {
+  ChatMessage,
+  PendingToolCall,
+  RuntimeImage,
+} from "@5d-tech/agent-core";
+import type { JsonObject, JsonValue } from "@portal-protocol/core/v1";
 import type { Static, TSchema } from "typebox";
 import type { SceneModule } from "./module.ts";
 
@@ -342,7 +346,7 @@ export type AppDef<A, S> = {
   /** Files the document loads by relative URL, by their path in the scene
    * (`three.min.js`): a big library, a model, a font. The scene becomes a
    * bundle and the host serves them, so the scene loads them as soon as it
-   * opens, without a round trip to the agent (axe-kit's `assets`). */
+   * opens, without a round trip to the agent (@5d-tech/agent-core's `assets`). */
   assets?: Record<string, Uint8Array>;
   state: StateDef<A, S>;
   views?: Record<string, ViewDef<A, S>>;

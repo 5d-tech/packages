@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
+import { isRecord, readString } from "@5d-tech/agent-core";
 import { markedEvent } from "@5d-tech/scene-loop";
 import {
   type FakeModels,
   firstStep,
   testApp,
 } from "@5d-tech/scene-loop/testing";
-import { isRecord, readString } from "axe-kit";
 import { tally } from "./fixtures/tally/app.ts";
 
 /** A model that runs `tool` with `args` once, then answers. */

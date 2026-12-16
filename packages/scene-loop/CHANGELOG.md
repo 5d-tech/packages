@@ -8,7 +8,7 @@ not published; each entry says what an app must change.
 ### A task gets the images a runtime tool returns
 
 - **New.** `RuntimeResult.images`: the image parts of a runtime call's
-  result, base64, as axe-kit's `RuntimeImage`. A task that fetches an image
+  result, base64, as @5d-tech/agent-core's `RuntimeImage`. A task that fetches an image
   with `web_fetch` now gets its bytes. Nothing to change in an app.
 
 ### Long timers wake a sleeping sandbox (5D-857)

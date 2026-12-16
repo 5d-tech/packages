@@ -402,7 +402,7 @@ export interface SceneStatus {
 
 /**
  * The API the bootstrap defines as `window.scene`, for scene authors who
- * write TypeScript. `import type { SceneWindowApi } from "portal-protocol/v1"`
+ * write TypeScript. `import type { SceneWindowApi } from "@portal-protocol/core/v1"`
  * and declare `window.scene: SceneWindowApi`; nothing else is imported, since
  * a scene has no network and the host supplies the object.
  */

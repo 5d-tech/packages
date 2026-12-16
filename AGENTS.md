@@ -11,11 +11,11 @@ which adds to this one and wins where they differ.
 
 | Folder | npm name | What it is |
 |---|---|---|
-| `packages/portal-protocol` | `portal-protocol` | Portal client and server, and `portal-protocol/pi` to serve a Pi agent |
-| `packages/axe-protocol` | `axe-protocol` | Manifest parser, packer, checker, agent refs |
-| `packages/axe-kit` | `axe-kit` | Model access, RT client and tool loop for an agent |
+| `packages/portal-protocol` | `@portal-protocol/core` | Portal client and server, and `@portal-protocol/core/pi` to serve a Pi agent |
+| `packages/axe-protocol` | `@axe-protocol/core` | Manifest parser, packer, checker, agent refs |
+| `packages/agent-core` | `@5d-tech/agent-core` | Model access, RT client and tool loop for an agent |
 | `packages/scene-loop` | `@5d-tech/scene-loop` | An agent with a scene written as an event loop |
-| `packages/pic-kit` | `pic-kit` | The local PIC provider that `aex run --pic` uses |
+| `packages/pic-protocol` | `@pic-protocol/core` | The local PIC provider that `aex run --pic` uses |
 
 ## The specs are in a submodule
 
@@ -60,7 +60,7 @@ pins.
 
 ## Conventions
 
-- **`axe-protocol` and `pic-kit` run under Node** inside `aex`. Their `src`
+- **`@axe-protocol/core` and `@pic-protocol/core` run under Node** inside `aex`. Their `src`
   uses `node:` modules, never the `Bun` global or the `bun` module. Biome
   enforces this. Tests may use Bun.
 - **One deflate.** Agent file bytes are written only through

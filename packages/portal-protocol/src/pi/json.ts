@@ -1,6 +1,6 @@
 // Reads untrusted JSON (tool arguments, tool details) as a JSON object.
 
-import type { JsonObject, JsonValue } from "portal-protocol/v1";
+import type { JsonObject, JsonValue } from "@portal-protocol/core/v1";
 
 /** The value when it is a JSON object (not an array, not null), else `{}`. */
 export function jsonObjectFrom(value: JsonValue | undefined): JsonObject {

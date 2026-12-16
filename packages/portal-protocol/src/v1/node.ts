@@ -1,6 +1,6 @@
 // Node and Bun helpers for agents, kept out of the portable surface
-// (`portal-protocol/v1`, which browsers import) because they need Node APIs.
-// Import them from `portal-protocol/v1/node`:
+// (`@portal-protocol/core/v1`, which browsers import) because they need Node APIs.
+// Import them from `@portal-protocol/core/v1/node`:
 //
 // - `gzipEventStream`: the `compressEvents` hook for `createAgentServer`. It
 //   flushes after every chunk, which the web `CompressionStream` cannot do.

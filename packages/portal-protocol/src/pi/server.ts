@@ -12,7 +12,7 @@
 //
 // With session files, the server also exposes `sessionIds`, `listFiles` and
 // `announceFile`, so that a host's publish spool can be followed
-// (`followPublishSpool` in `axe-kit`) and each file that the host
+// (`followPublishSpool` in `@5d-tech/agent-core`) and each file that the host
 // publishes from the files folder gets its `fileAdded` (axe agent-process.md).
 
 import type { Api, Model } from "@earendil-works/pi-ai";
@@ -42,7 +42,7 @@ import {
   textBlock,
   transcriptFromEvents,
   type WireAgentCard,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import {
   afterCheckpoint,
   type CheckpointWrite,
@@ -160,7 +160,7 @@ export type PiAgentServerOptions = {
   files?: AgentServerOptions["files"];
   /**
    * Where a session file is on local disk, once present: for example
-   * `FilesRootStore.localPath` from `axe-kit`, over axe's
+   * `FilesRootStore.localPath` from `@5d-tech/agent-core`, over axe's
    * FILES_ROOT. With it, the note for each file a prompt names gives its
    * local path (so the model can read it with its own tools), and the turn
    * waits for a file the host is still fetching.
@@ -294,7 +294,7 @@ export type PiAgentServer = {
   /** Emits `fileAdded` for a version whose bytes the store already holds,
    * such as a file the host published from the files folder
    * (`AgentServer.announceFile`). Pass this server to `followPublishSpool`
-   * from `axe-kit`. */
+   * from `@5d-tech/agent-core`. */
   announceFile: AgentServer["announceFile"];
   /** Emits `fileRemoved` for one of the agent's own files, as a host's
    * publish spool asks (`AgentServer.removeFile`). */

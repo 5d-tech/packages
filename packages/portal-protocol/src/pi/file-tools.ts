@@ -38,7 +38,7 @@ import {
   isUploadPath,
   type TurnOutputContext,
   validFilePath,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import type { SceneSlot } from "./scenes.ts";
 
 /** A tool result with one line of text for the model. */
