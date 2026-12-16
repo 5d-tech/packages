@@ -1,9 +1,19 @@
 // Host code for scene rendering must stay outside directories the running VM can write.
 import { spawnSync } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { access, constants, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readKitVersion } from "./kit";
 import { offscreenBackends, type SceneRendererMode } from "./sceneRendererMode";
 
 export const rendererUrl = new URL(
@@ -13,7 +23,58 @@ export const rendererUrl = new URL(
   import.meta.url,
 );
 
-// Resolve from the installed renderer, never from an agent's directory or PATH.
+// Paths used by the scene loader and the writable-mount check.
+const electron =
+  process.platform === "darwin"
+    ? "Electron.app/Contents/MacOS/Electron"
+    : "electron";
+const bundledRuntime = join(dirname(fileURLToPath(rendererUrl)), "raw/dist");
+
+/** Return the runtime selected at CLI startup, or the one next to the renderer. */
+export function sceneRuntimeDir() {
+  return process.env.AEX_SCENE_RUNTIME ?? bundledRuntime;
+}
+
+/** Check the host executable without starting Electron or loading a native addon. */
+async function hasElectron(dir: string) {
+  const path = join(dir, electron);
+  try {
+    await access(path, constants.X_OK);
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A source build can reuse the kit's Electron and Pixel files. Pin the path
+ * before checking project mounts. A guest must never influence a later search.
+ */
+export async function selectKitSceneRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+  bundled = bundledRuntime,
+) {
+  if (
+    env.AEX_SCENE_RUNTIME !== undefined ||
+    env.SCENE_ELECTRON !== undefined ||
+    env.SCENE_CHROMIUM !== undefined ||
+    process.platform === "win32"
+  )
+    return;
+  const home = env.AEX_HOME?.trim() || join(homedir(), ".aex");
+  if (!isAbsolute(home) || (await hasElectron(bundled))) return;
+  const kit = join(home, "aex");
+  const runtime = join(kit, "scenes", "raw", "dist");
+  if (
+    (await hasElectron(runtime)) &&
+    (await readKitVersion(home)) &&
+    (await stat(join(kit, "aex.mjs")).catch(() => undefined))?.isFile()
+  ) {
+    env.AEX_SCENE_RUNTIME = runtime;
+  }
+}
+
+/** Resolve Playwright from the installed renderer, independent of the project and PATH. */
 function playwrightDir() {
   return dirname(
     createRequire(rendererUrl).resolve("playwright-core/package.json"),
@@ -106,7 +167,7 @@ export async function sceneMountRestriction(
   const backends = offscreenBackends(mode);
   // Every offscreen backend, and a scene window, runs the Electron runtime.
   if (backends.length || mode === "window") {
-    const runtime = process.env.AEX_SCENE_RUNTIME ?? join(renderer, "raw/dist");
+    const runtime = sceneRuntimeDir();
     paths.push(
       runtime,
       ...backends.flatMap((backend) =>
@@ -115,15 +176,7 @@ export async function sceneMountRestriction(
         ),
       ),
     );
-    executables.push(
-      process.env.SCENE_ELECTRON ??
-        join(
-          runtime,
-          process.platform === "darwin"
-            ? "Electron.app/Contents/MacOS/Electron"
-            : "electron",
-        ),
-    );
+    executables.push(process.env.SCENE_ELECTRON ?? join(runtime, electron));
   }
   for (const executable of executables) {
     if (!executable) continue;

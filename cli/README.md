@@ -447,6 +447,19 @@ footer: the message field, approvals and activity. Close it, or press
 kit installs, or Chromium where there is none. Over SSH, or on Linux without
 a display, there is no window.
 
+To open scenes in a separate window by default for both `aex run` and
+`aex chat`, run `aex config set scene-renderer window`. To use a window
+only in Herdr, run `export AEX_SCENE_RENDERER=window` in that terminal.
+Other terminals such as Ghostty keep their usual setting. An explicit
+`--scene-renderer` takes priority over both settings.
+
+A CLI built from source first looks for Electron beside its renderer.
+If it is missing, the CLI checks the installed kit in `~/.aex` or the
+absolute directory set by `AEX_HOME`. It can use the kit's Electron window
+and Pixel presenter. Explicit `AEX_SCENE_RUNTIME`, `SCENE_ELECTRON` or
+`SCENE_CHROMIUM` settings disable this lookup. Run `aex doctor` to see
+which Pixel installation the CLI found.
+
 On macOS and Linux (arm64 and x64), the developer kit installs PixelGUI and
 Electron for terminal scenes. If Pixel cannot start, local macOS Rex tries raw
 shared-memory frames next. Chromium PNG is the final fallback. Run `aex scenes install` from any

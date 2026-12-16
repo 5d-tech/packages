@@ -10,8 +10,12 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { findKitRoot } from "../src/cli/kit";
+import {
+  sceneMountRestriction,
+  selectKitSceneRuntime,
+} from "../src/cli/sceneRuntime";
 
 let dir: string;
 
@@ -43,3 +47,73 @@ test("aex run from a checkout is not in a kit", async () => {
   await writeFile(join(dir, "cli", "index.ts"), "");
   expect(await findKitRoot({}, join(dir, "cli", "index.ts"))).toBeUndefined();
 });
+
+/** Make a kit layout with a stand-in executable. No GUI is needed in CI. */
+async function sceneKit() {
+  const home = join(dir, "kit");
+  const runtime = join(home, "aex/scenes/raw/dist");
+  const path =
+    process.platform === "darwin"
+      ? "Electron.app/Contents/MacOS/Electron"
+      : "electron";
+  const binary = join(runtime, path);
+  await mkdir(dirname(binary), { recursive: true });
+  await writeFile(binary, "", { mode: 0o755 });
+  return { home, runtime, binary, bundled: join(dir, "checkout/raw/dist") };
+}
+
+test.skipIf(process.platform === "win32")(
+  "only a complete installed kit can supply a missing runtime, after explicit choices",
+  async () => {
+    const { home, runtime, binary, bundled } = await sceneKit();
+    const env: NodeJS.ProcessEnv = { AEX_HOME: home };
+    await selectKitSceneRuntime(env, bundled);
+    expect(env.AEX_SCENE_RUNTIME).toBeUndefined();
+    await writeFile(join(home, "aex/aex.mjs"), "");
+    await writeFile(join(home, "VERSION"), "bad version");
+    await selectKitSceneRuntime(env, bundled);
+    expect(env.AEX_SCENE_RUNTIME).toBeUndefined();
+    await writeFile(join(home, "VERSION"), "0.1.0-abc123");
+    for (const name of [
+      "AEX_SCENE_RUNTIME",
+      "SCENE_ELECTRON",
+      "SCENE_CHROMIUM",
+    ]) {
+      const configured: NodeJS.ProcessEnv = { ...env, [name]: "/explicit" };
+      await selectKitSceneRuntime(configured, bundled);
+      expect(configured).toEqual({ ...env, [name]: "/explicit" });
+    }
+    await selectKitSceneRuntime(env, runtime);
+    expect(env.AEX_SCENE_RUNTIME).toBeUndefined();
+    await selectKitSceneRuntime(env, bundled);
+    expect(env.AEX_SCENE_RUNTIME).toBe(runtime);
+    await rm(binary);
+    const missing: NodeJS.ProcessEnv = { AEX_HOME: home };
+    await selectKitSceneRuntime(missing, bundled);
+    expect(missing.AEX_SCENE_RUNTIME).toBeUndefined();
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "the discovered kit is protected from writable mounts in window and Pixel modes",
+  async () => {
+    const { home, runtime, bundled } = await sceneKit();
+    await writeFile(join(home, "aex/aex.mjs"), "");
+    await writeFile(join(home, "VERSION"), "0.1.0-abc123");
+    const env: NodeJS.ProcessEnv = { AEX_HOME: home };
+    await selectKitSceneRuntime(env, bundled);
+    if (!env.AEX_SCENE_RUNTIME) throw new Error("Missing test runtime");
+    const previous = process.env.AEX_SCENE_RUNTIME;
+    try {
+      process.env.AEX_SCENE_RUNTIME = env.AEX_SCENE_RUNTIME;
+      for (const mode of ["auto", "window", "pixel"] as const) {
+        expect(await sceneMountRestriction([runtime], mode)).toContain(
+          "VM can write host renderer files",
+        );
+      }
+    } finally {
+      if (previous === undefined) delete process.env.AEX_SCENE_RUNTIME;
+      else process.env.AEX_SCENE_RUNTIME = previous;
+    }
+  },
+);

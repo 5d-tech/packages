@@ -3,8 +3,7 @@
 
 import { access, constants } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import {
   configPath,
   resolveConfiguredImage,
@@ -13,7 +12,7 @@ import {
 import { loadCredentials } from "./credentials";
 import { cliErrorMessage } from "./rpcClient";
 import { DEFAULT_AGRT_IMAGE } from "./run";
-import { rendererUrl, sceneBrowserPath } from "./sceneRuntime";
+import { sceneBrowserPath, sceneRuntimeDir } from "./sceneRuntime";
 import { listSavedSessions } from "./sessionsCommand";
 import { formatBytes, style } from "./termUi";
 
@@ -100,9 +99,8 @@ export async function runDoctor(
     });
   }
 
-  // 5. The kit ships PixelGUI. The npm distribution uses Chromium.
-  const scenesDir = dirname(fileURLToPath(rendererUrl));
-  const pixelAddon = join(scenesDir, "raw", "dist", "pixel.node");
+  // 5. Report the same Pixel installation that run and chat use.
+  const pixelAddon = join(sceneRuntimeDir(), "pixel.node");
   const hasPixel = await access(pixelAddon)
     .then(() => true)
     .catch(() => false);
