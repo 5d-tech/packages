@@ -205,7 +205,7 @@ local path or an `http(s)://` URL.
 ### `aex run [bundle-or-dir]`
 
 Runs an agent on your machine. The current folder is the default.
-`aex run` boots a runtime image in a
+By default, `aex run` boots a runtime image in a
 [microsandbox](https://github.com/microsandbox/microsandbox) microVM, copies
 the agent file into the VM, and starts it. When the agent answers on its
 Portal endpoint, `aex run` prints `Agent ready at http://localhost:<port>`.
@@ -214,13 +214,19 @@ In terminal chat, press `Ctrl+C` twice to stop the run. A headless run stops on 
 Omit [`env.target`](https://github.com/5d-tech/protocols/blob/main/axe/specs/file-format.md#54-the-linuxamd64-glibc-profile)
 to let microsandbox choose the native image. If your agent needs x86-64
 Linux with glibc 2.36 or newer, set `"target": "linux/amd64-glibc"` in
-`env`. `aex run` checks the booted guest before copying the agent file,
+`env`. `aex run` checks the booted guest before starting the agent,
 including when you pass `--image`. It stops if `uname -sm` and
-`getconf GNU_LIBC_VERSION` cannot confirm the target. The local VM does
-not emulate another CPU architecture.
+`getconf GNU_LIBC_VERSION` cannot confirm the target. Microsandbox uses the native CPU.
 
 Older versions of `aex pack` wrote this target even when the source omitted
 it. Repack portable agents from source to restore automatic selection.
+
+On Apple silicon, you can [prepare a multi-platform image](prototype/vz/README.md)
+and enable automatic selection. Portable agents use ARM64 microsandbox.
+Agents that declare `linux/amd64-glibc` use Apple Virtualization with Rosetta.
+Both paths use the same pinned release. The Apple VM requires an explicit
+`--api-url` and has no network adapter. It refuses unsupported requests,
+including PIC, general internet access and project mounts.
 
 `aex run` sizes the VM from [`env.resources`](https://github.com/5d-tech/protocols/blob/main/axe/specs/file-format.md).
 It starts at 1 vCPU and 1024 MiB of memory and raises each to the agent's
@@ -355,6 +361,7 @@ and its provider bindings. A custom HTTP session has its own fixed grants.
 | `--configure` | With Agency context, prompt for optional grants, extra connectors and internet before launch. |
 | `-y, --yes` | Accept requested Agency grants without prompting. Local manifests need separate connector consent. |
 | `--allow-manifest-mcps` | Turn on every MCP connector the manifest declares, without a prompt. |
+| `--apple-vz` | Force the experimental Apple VM on a configured Apple silicon Mac, even when the agent omits its target. |
 | `--image <ref>` | Runtime image (`--image`, `$AEX_IMAGE`, `aex config set image <ref>`, or default). Cached non-local images boot without waiting on the registry and refresh in the background at most once an hour. `local://<repo>:<tag>` always pulls from a plain-HTTP registry at `localhost:5050`. |
 | `--pull` | Check the registry for a newer runtime image before booting. |
 | `--port <n>` | Host port. The default is a free port from 18000 to 18999. |

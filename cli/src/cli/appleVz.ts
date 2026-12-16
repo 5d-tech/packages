@@ -1,0 +1,262 @@
+// Opt-in Apple Virtualization prototype. A signed helper owns a VM with
+// no NIC. Each run gets private Unix sockets and a clone of the seed disk.
+import { execFile, spawn } from "node:child_process";
+import { access, mkdtemp, rm } from "node:fs/promises";
+import {
+  createConnection,
+  createServer,
+  type Server,
+  type Socket,
+} from "node:net";
+import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
+import type { AgentManifest } from "@axe-protocol/core";
+import { z } from "zod";
+import { modelBase, modelBroker } from "./appleModel";
+import type { RunLocalAgentOptions, SandboxLike, SandboxSpec } from "./run";
+
+const reply = z.object({ out: z.string(), err: z.string(), code: z.number() });
+const localModel = "http://127.0.0.1:8083/v1";
+
+/** Refuse unsupported configurations before a session is minted or an image pulled. */
+export function checkApplePolicy(
+  opts: RunLocalAgentOptions,
+  manifest: Pick<AgentManifest, "env" | "network">,
+) {
+  if (manifest.network !== "none")
+    throw new Error("Apple VM requires network none.");
+  if (manifest.env.resources?.diskMiB !== undefined)
+    throw new Error("Apple VM cannot guarantee a custom disk minimum.");
+  if (!opts.apiUrl?.trim() || opts.runtimeProfile)
+    throw new Error("Apple VM needs an explicit --api-url for model access.");
+  modelBase(opts.apiUrl);
+  if (
+    opts.pull ||
+    opts.fromExport ||
+    opts.internet ||
+    opts.mounts?.length ||
+    opts.workspace
+  )
+    throw new Error(
+      "Apple VM uses a prepared disk, isolated networking and session folders only. Omit --pull, --from-export, --internet, --workspace and --mount.",
+    );
+}
+
+/** Check the host files before allocating a session. */
+export async function appleOptions(
+  opts: RunLocalAgentOptions,
+  home: string,
+  kernel: string,
+  disk: string,
+): Promise<RunLocalAgentOptions> {
+  await Promise.all([
+    access(disk),
+    access(kernel),
+    access(join(home, "aex-vz")),
+  ]);
+  return {
+    ...opts,
+    sandboxFactory: (spec) => bootApple(home, kernel, disk, spec),
+  };
+}
+
+/** Both the guest paths and virtiofs tags are fixed by the boot shim. */
+export function appleShares(
+  spec: Pick<
+    SandboxSpec,
+    | "internetOff"
+    | "mounts"
+    | "localRuntimePort"
+    | "env"
+    | "diskMiB"
+    | "guestPort"
+  >,
+) {
+  const [state, files] = spec.mounts;
+  if (
+    spec.internetOff?.allowedUrls.length !== 1 ||
+    spec.internetOff.allowedUrls[0] !== spec.env.TOKENS_URL ||
+    spec.env.PIC_TOKENS_URL !== spec.env.TOKENS_URL ||
+    spec.env.AGENCY_RUNTIME_URL ||
+    spec.localRuntimePort !== undefined ||
+    spec.env.RT_URL ||
+    spec.env.PIC_URL ||
+    spec.guestPort !== 8082
+  )
+    throw new Error(
+      "Apple VM supports network none and direct model access only.",
+    );
+  if (spec.diskMiB !== undefined)
+    throw new Error("Apple VM cannot guarantee a custom disk minimum.");
+  if (
+    spec.mounts.length !== 2 ||
+    state?.guestPath !== "/mnt/state" ||
+    files?.guestPath !== "/mnt/files"
+  )
+    throw new Error("Apple VM accepts only the two session folders.");
+  return [state.hostPath, files.hostPath];
+}
+
+/** One command per connection. Only a placeholder travels with the guest environment. */
+function execute(dir: string, env: SandboxSpec["env"], command: string) {
+  return new Promise<{ stdout(): string; stderr(): string }>(
+    (resolve, reject) => {
+      const socket = createConnection(join(dir, "control"));
+      socket.setTimeout(32000, () =>
+        socket.destroy(new Error("Apple VM command timed out.")),
+      );
+      socket.on("error", reject);
+      socket.on("close", () =>
+        reject(new Error("Apple VM control channel closed.")),
+      );
+      socket.on("connect", () =>
+        socket.write(`${JSON.stringify({ env, command })}\n`),
+      );
+      let buffer = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => {
+        buffer += chunk;
+        if (buffer.length > 8 * 1024 * 1024) {
+          socket.destroy(new Error("Apple VM output too large."));
+          return;
+        }
+        if (!buffer.includes("\n")) return;
+        socket.destroy();
+        try {
+          const { out, err, code } = reply.parse(JSON.parse(buffer));
+          if (code !== 0)
+            throw new Error(`Apple VM command failed with exit code ${code}`);
+          resolve({ stdout: () => out, stderr: () => err });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    },
+  );
+}
+
+/** Forward loopback traffic to the single guest Portal listener. */
+function portalServer(dir: string) {
+  return createServer((client) => {
+    const guest = createConnection(join(dir, "portal"));
+    guest.on("error", () => client.destroy());
+    client.on("error", () => guest.destroy());
+    client.on("close", () => guest.destroy());
+    guest.on("close", () => client.destroy());
+    client.pipe(guest).pipe(client);
+  });
+}
+
+/** Bind the two endpoints before exposing the VM. Track active clients for teardown. */
+async function listen(
+  server: Server,
+  address: { path: string } | { host: string; port: number },
+  active: Set<Socket>,
+) {
+  server.on("connection", (socket) => {
+    active.add(socket);
+    socket.once("close", () => active.delete(socket));
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(address, resolve);
+  });
+}
+
+/** Clone the seed disk and wait for x86 user space to respond before handing back the sandbox. */
+async function bootApple(
+  home: string,
+  kernel: string,
+  seed: string,
+  spec: SandboxSpec,
+): Promise<SandboxLike> {
+  const shares = appleShares(spec);
+  const model = modelBroker(modelBase(spec.env.TOKENS_URL), spec.authSecret);
+  const env = {
+    ...spec.env,
+    TOKENS_URL: localModel,
+    PIC_TOKENS_URL: localModel,
+  };
+  const active = new Set<Socket>();
+  const dir = await mkdtemp("/private/tmp/aex-vz-");
+  const disk = join(dir, "root.ext4");
+  const portal = portalServer(dir);
+  const shell = (cmd: string) => execute(dir, env, cmd);
+  const lifetime = new AbortController();
+  let stopped: Promise<void> = Promise.resolve();
+  /** Reap the helper before removing the private disk and sockets. */
+  async function kill() {
+    lifetime.abort();
+    for (const server of [model, portal]) if (server.listening) server.close();
+    for (const socket of active) socket.destroy();
+    await stopped;
+    await rm(dir, { recursive: true, force: true });
+  }
+  try {
+    await promisify(execFile)("/bin/cp", ["-c", seed, disk]);
+    await listen(model, { path: join(dir, "model") }, active);
+    await listen(portal, { host: "127.0.0.1", port: spec.hostPort }, active);
+    const child = spawn(
+      join(home, "aex-vz"),
+      [
+        kernel,
+        disk,
+        String(spec.vcpus),
+        String(spec.memoryMiB),
+        spec.bundleHostDir,
+        ...shares,
+      ],
+      {
+        cwd: dir,
+        env: {},
+        stdio: ["pipe", "ignore", "pipe"],
+        signal: lifetime.signal,
+      },
+    );
+    let error = "";
+    child.on("error", (err) => {
+      error = err.message;
+    });
+    child.stderr.on("data", (chunk) => {
+      error = (error + chunk.toString()).slice(-1024);
+    });
+    stopped = new Promise((resolve) => child.once("close", () => resolve()));
+    for (let i = 0; i < 150; i++) {
+      if (child.exitCode !== null || child.signalCode || !child.pid) break;
+      await sleep(100);
+      if (
+        await shell("true").then(
+          () => true,
+          () => false,
+        )
+      ) {
+        console.log(
+          "Apple Virtualization ready (Rosetta, no network adapter).",
+        );
+        return {
+          shell,
+          kill,
+          async copyFromHost(src, dest) {
+            // The entire staging directory is already mounted read-only.
+            if (
+              src !== join(spec.bundleHostDir, basename(src)) ||
+              dest !== join(spec.bundleGuestDir, basename(src))
+            )
+              throw new Error("Unexpected Apple VM copy");
+          },
+          async write() {
+            throw new Error("Apple VM does not support chat exports.");
+          },
+          async mkdir() {
+            throw new Error("Apple VM does not support chat exports.");
+          },
+        };
+      }
+    }
+    throw new Error(`Apple VM did not boot. ${error.replace(/[^ -~]/gu, " ")}`);
+  } catch (error) {
+    await kill();
+    throw error;
+  }
+}

@@ -201,7 +201,14 @@ const RUN_OPTION_GROUPS: ReadonlyArray<{
   },
   {
     title: "Runtime & Sandbox",
-    flags: ["--image", "--pull", "--port", "--platform", "--no-cache"],
+    flags: [
+      "--apple-vz",
+      "--image",
+      "--pull",
+      "--port",
+      "--platform",
+      "--no-cache",
+    ],
   },
   {
     title: "BYO & Advanced",
@@ -285,7 +292,7 @@ function formatGroupedRunHelp(cmd: Command, helper: Help): string {
 program
   .command("run")
   .description(
-    "Run an agent locally in a microsandbox VM (opens terminal chat on a TTY; pass --serve for HTTP only)",
+    "Run an agent locally in a VM (opens terminal chat on a TTY; pass --serve for HTTP only)",
   )
   .argument(
     "[bundle-or-dir]",
@@ -354,6 +361,11 @@ program
   .option(
     "--allow-manifest-mcps",
     "Enable every MCP connector the manifest declares without prompting",
+    false,
+  )
+  .option(
+    "--apple-vz",
+    "Experimental Apple silicon VM with Rosetta, no internet and an explicit --api-url",
     false,
   )
   .option(
@@ -458,6 +470,7 @@ interface RunCommandFlags {
   platform?: string;
   cache: boolean;
   image?: string;
+  appleVz?: boolean;
   pull: boolean;
   port?: string;
   mount?: string[];
@@ -512,6 +525,7 @@ function runOptionsFromFlags(
     platform: opts.platform,
     noCache: !opts.cache,
     image: opts.image,
+    appleVz: opts.appleVz,
     pull: opts.pull,
     mounts: opts.mount,
     workspace: opts.workspace,

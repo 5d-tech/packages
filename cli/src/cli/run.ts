@@ -1,4 +1,4 @@
-// `aex run` — run an agent locally in a microsandbox VM for development.
+// `aex run` — run an agent locally. The opt-in Apple VM uses the same guest contract.
 //
 // The generic agrt OCI image (Agency's agrt daemon) is booted via the
 // microsandbox SDK, which starts its own `msb` process per VM; there is no
@@ -86,6 +86,7 @@ import { pollHealth } from "./health";
 import { isHostLocalUrl } from "./hostLocal";
 import { newEphemeralId } from "./ids";
 import { recordImageCheck, refreshImageInBackground } from "./imageRefresh";
+import { localGuestOptions } from "./localGuest";
 import {
   type LocalRunResources,
   localRunResources,
@@ -242,6 +243,8 @@ const LOCAL_WEB_CHAT_URL = "http://localhost:5173/";
 
 /** Options for {@link runLocalAgent}. The `bundleOrDir` is the positional arg. */
 export interface RunLocalAgentOptions {
+  /** Force translation for an unmarked bundle on an opted-in Apple silicon host. */
+  appleVz?: boolean;
   runtimeProfile?: string;
   mounts?: string[];
   workspace?: string;
@@ -327,7 +330,7 @@ export interface RunLocalAgentOptions {
    */
   waitForShutdown?: () => Promise<void>;
   /**
-   * Test seam: builds the sandbox. Defaults to the real microsandbox builder.
+   * Optional sandbox backend. Defaults to the microsandbox builder.
    * Lets tests drive the lifecycle without a daemon.
    */
   sandboxFactory?: (spec: SandboxSpec) => Promise<SandboxLike>;
@@ -533,6 +536,8 @@ async function runLocalAgentWithIO(
   io: PromptIO,
 ): Promise<void> {
   const spinner = createSpinner();
+  if (opts.appleVz && !opts.apiUrl?.trim())
+    throw new Error("--apple-vz needs an explicit --api-url for model access.");
   const projectMounts = await resolveProjectMounts(opts);
   const exported = await readExportForRun(opts);
   if (exported) await refuseSavedSession(exported.sessionId, opts.aexHome);
@@ -579,6 +584,9 @@ async function runLocalAgentWithIO(
   }
   spinner.stop();
   try {
+    const launch = await localGuestOptions(runOpts, staged.manifest);
+    if (mode.kind === "byo" && !launch.sandboxFactory)
+      warnIfHostLocalApiUrl(mode.apiUrl);
     const agent = await describeRunAgent(runOpts, staged, remote);
     const runSession: RunSession = exported
       ? {
@@ -617,7 +625,7 @@ async function runLocalAgentWithIO(
       });
       try {
         await bootAndServe(
-          runOpts,
+          launch,
           {
             projectMounts,
             sceneRestriction: runOpts.tui
@@ -735,7 +743,6 @@ async function resolveLaunchMode(
       "--model-alias needs platform mode or --pic: a BYO --api-url endpoint has no token broker to resolve model aliases",
     );
   }
-  warnIfHostLocalApiUrl(mode.apiUrl);
   return {
     mode,
     apiToken: (opts.apiToken ?? process.env.TOKENS_API_KEY)?.trim(),
