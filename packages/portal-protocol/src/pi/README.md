@@ -64,7 +64,7 @@ that takes images. `filesRoot` adds a `publish_file` tool for files the
 model writes in the session's files folder. See [AGENTS.md](AGENTS.md).
 
 To use the PIC APIs in an axe sandbox (the model broker and the runtime
-tools), add [`@5d-tech/agent-core/pi`](../../../axe-kit). See
+tools), add [`@5d-tech/agent-core/pi`](../../../agent-core). See
 [morphy](https://github.com/5d-tech/agents/tree/main/morphy) for a whole agent.
 
 Nothing is published to npm yet. A package in this repository's Bun

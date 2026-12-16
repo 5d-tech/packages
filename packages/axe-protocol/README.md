@@ -4,7 +4,7 @@ The TypeScript implementation of the axe agent file format. It parses and
 validates `agent.json`, packs a source directory into an
 agent file (`.axe`) with its lockfile, reads, checks and unpacks agent files,
 and holds the agent ref rules (`@handle/name@version`). The
-[`aex` CLI](https://github.com/5d-tech/protocols/tree/main/cli) is built on it.
+[`aex` CLI](../../cli) is built on it.
 
 The rules are in the specs, not here:
 

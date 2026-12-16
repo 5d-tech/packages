@@ -1,0 +1,16 @@
+{
+  "name": "@agency/terminal-scene-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-tui": "1.0.4",
+    "@types/bun": "latest",
+    "@portal-protocol/core": "workspace:*",
+    "playwright-core": "1.64.1",
+    "typescript": "^6.0.3"
+  }
+}
