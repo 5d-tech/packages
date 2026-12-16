@@ -541,9 +541,10 @@ async function pendingSetup(name: string) {
   const calls: string[] = [];
   /** `removeFile` throws while `left` is above zero. */
   const failing = { left: 0 };
+  const errors: string[] = [];
   const follower = followPublishSpool({
     file: spool,
-    onError: () => undefined,
+    onError: (_file, reason) => errors.push(reason),
     server: {
       sessionIds: () => agent.sessionIds(),
       listFiles: (id) => {
@@ -583,6 +584,7 @@ async function pendingSetup(name: string) {
     spool,
     hidden,
     failing,
+    errors,
     calls,
     follower,
     add,
@@ -676,6 +678,7 @@ test("a recheck that fails keeps its removal waiting for the next poll", async (
     await t.follower.poll();
     expect(t.shas()).toEqual([]);
     expect(t.calls).toEqual([sha("v1"), sha("v1")]);
+    expect(t.errors).toEqual(["removeFile failed"]);
   } finally {
     await t.cleanup();
   }
@@ -691,6 +694,7 @@ test("a recheck that keeps failing stops after the poll limit", async () => {
     t.failing.left = 100;
     for (let i = 0; i < 6; i++) await t.follower.poll();
     expect(t.calls).toHaveLength(3);
+    expect(t.errors).toHaveLength(3);
     expect(t.shas()).toEqual([sha("v1")]);
   } finally {
     await t.cleanup();
