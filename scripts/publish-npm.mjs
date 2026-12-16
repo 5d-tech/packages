@@ -8,11 +8,11 @@ const dist = join(import.meta.dirname, "../dist/npm");
 // pack-npm.mjs packs in dependency order; the file names keep it only by
 // chance, so the order is spelled out here.
 const order = [
-  "portal-protocol",
-  "axe-protocol",
-  "axe-kit",
+  "@portal-protocol/core",
+  "@axe-protocol/core",
+  "@5d-tech/agent-core",
   "@5d-tech/scene-loop",
-  "pic-kit",
+  "@pic-protocol/core",
 ];
 const files = readdirSync(dist).filter((file) => file.endsWith(".tgz"));
 

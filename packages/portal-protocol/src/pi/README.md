@@ -1,4 +1,4 @@
-# portal-protocol/pi
+# @portal-protocol/core/pi
 
 Serves a [Pi](https://github.com/earendil-works/pi) agent over Portal. Each
 Portal session gets one Pi session. Prompts, steers and cancels go to Pi,
@@ -15,7 +15,7 @@ the model knows how to use them.
 
 ```ts
 import { createAgentSession } from "@earendil-works/pi-coding-agent";
-import { createPiAgentServer } from "portal-protocol/pi";
+import { createPiAgentServer } from "@portal-protocol/core/pi";
 
 const agent = createPiAgentServer({
   name: "my-agent",
@@ -64,8 +64,8 @@ that takes images. `filesRoot` adds a `publish_file` tool for files the
 model writes in the session's files folder. See [AGENTS.md](AGENTS.md).
 
 To use the PIC APIs in an axe sandbox (the model broker and the runtime
-tools), add [`axe-kit/pi`](../../../axe-kit). See
+tools), add [`@5d-tech/agent-core/pi`](../../../axe-kit). See
 [morphy](https://github.com/5d-tech/agents/tree/main/morphy) for a whole agent.
 
 Nothing is published to npm yet. A package in this repository's Bun
-workspace can depend on it with `"portal-protocol/pi": "workspace:*"`.
+workspace can depend on it with `"@portal-protocol/core/pi": "workspace:*"`.

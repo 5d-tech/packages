@@ -1,7 +1,7 @@
 // A local OpenAI-compatible chat completions server with a scripted model.
 // It is a real HTTP server, so the tests exercise Pi's provider unchanged.
 
-import type { JsonObject } from "portal-protocol/v1";
+import type { JsonObject } from "@portal-protocol/core/v1";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 

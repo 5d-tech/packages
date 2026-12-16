@@ -7,10 +7,14 @@
 // event; a timer that goes away cancels its resume.
 
 import { expect, test } from "bun:test";
+import {
+  isRecord,
+  type RuntimeToolOutcome,
+  type RuntimeTools,
+} from "@5d-tech/agent-core";
 import { conversation, isResumeTrigger, sceneApp } from "@5d-tech/scene-loop";
 import { testApp } from "@5d-tech/scene-loop/testing";
-import { isRecord, type RuntimeToolOutcome, type RuntimeTools } from "axe-kit";
-import type { AgentEvent, JsonObject } from "portal-protocol/v1";
+import type { AgentEvent, JsonObject } from "@portal-protocol/core/v1";
 import { Type } from "typebox";
 import { readTimerMark, resumePrompt } from "../src/resumes.ts";
 

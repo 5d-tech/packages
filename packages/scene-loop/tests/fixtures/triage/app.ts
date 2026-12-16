@@ -14,7 +14,7 @@
 //     conversation model, first in line when it is urgent.
 
 import { type Loop, sceneApp } from "@5d-tech/scene-loop";
-import type { JsonValue } from "portal-protocol/v1";
+import type { JsonValue } from "@portal-protocol/core/v1";
 import { type Static, Type } from "typebox";
 import scene from "./scene.html" with { type: "text" };
 

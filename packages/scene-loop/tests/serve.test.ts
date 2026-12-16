@@ -3,11 +3,11 @@
 // goes through the prompt handler.
 
 import { afterAll, expect, test } from "bun:test";
+import { isRecord } from "@5d-tech/agent-core";
+import { openScene, serveFetch } from "@5d-tech/agent-core/testing";
 import { serveApp } from "@5d-tech/scene-loop";
 import { type Completion, fakeModels } from "@5d-tech/scene-loop/testing";
-import { isRecord } from "axe-kit";
-import { openScene, serveFetch } from "axe-kit/testing";
-import type { AgentEvent } from "portal-protocol/v1";
+import type { AgentEvent } from "@portal-protocol/core/v1";
 import { tally } from "./fixtures/tally/app.ts";
 import { createTriage } from "./fixtures/triage/app.ts";
 

@@ -3,7 +3,7 @@
 // compaction run unchanged.
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { AgentClient } from "portal-protocol/v1";
+import { AgentClient } from "@portal-protocol/core/v1";
 import type {
   CheckpointRequest,
   CheckpointWrite,

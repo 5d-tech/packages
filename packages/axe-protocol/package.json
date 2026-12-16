@@ -1,5 +1,5 @@
 {
-  "name": "axe-protocol",
+  "name": "@axe-protocol/core",
   "version": "0.1.0",
   "description": "Read manifests, pack axe agents and check agent files",
   "private": true,

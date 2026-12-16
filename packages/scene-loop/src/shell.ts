@@ -8,9 +8,9 @@
 // Only the events the model may raise as tools are allowed.
 
 import { spawn } from "node:child_process";
-import { isRecord, readString } from "axe-kit";
-import type { JsonValue } from "portal-protocol/v1";
-import { parseJsonText } from "portal-protocol/v1";
+import { isRecord, readString } from "@5d-tech/agent-core";
+import type { JsonValue } from "@portal-protocol/core/v1";
+import { parseJsonText } from "@portal-protocol/core/v1";
 
 export const EVENT_MARKER = "__EVENT=";
 

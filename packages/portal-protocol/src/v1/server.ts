@@ -508,7 +508,7 @@ export interface AgentServerOptions {
    * `Accept-Encoding: gzip`. It MUST flush after every chunk, so that each
    * event is delivered when it is written; the web `CompressionStream` does
    * not, which is why this is a hook and not built in. Bun and Node agents
-   * pass `gzipEventStream` from `portal-protocol/v1/node`. Absent means the
+   * pass `gzipEventStream` from `@portal-protocol/core/v1/node`. Absent means the
    * stream is sent uncompressed.
    */
   compressEvents?: (

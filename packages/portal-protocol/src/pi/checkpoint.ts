@@ -14,7 +14,7 @@ import {
   OPENING_TURN_ID,
   parseJsonText,
   type TurnOutputContext,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import { isJsonObject } from "./json.ts";
 
 /** The newest checkpoint of a log, as a rebuild uses it. */

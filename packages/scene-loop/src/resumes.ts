@@ -7,8 +7,8 @@
 // A resume brings back only its prompt, so the prompt carries the timer: a
 // line for people, then a marked line of JSON the loop reads back.
 
-import { isRecord, readString } from "axe-kit";
-import { type JsonValue, parseJsonText } from "portal-protocol/v1";
+import { isRecord, readString } from "@5d-tech/agent-core";
+import { type JsonValue, parseJsonText } from "@portal-protocol/core/v1";
 
 /** A timer this far away, or further, is a scheduled resume too. */
 export const LONG_TIMER_MS = 2 * 60_000;

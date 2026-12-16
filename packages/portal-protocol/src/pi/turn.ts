@@ -24,7 +24,7 @@ import {
   type TurnOutputContext,
   type TurnResult,
   type Usage,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import {
   attachmentNotes,
   type LocalFileLookup,

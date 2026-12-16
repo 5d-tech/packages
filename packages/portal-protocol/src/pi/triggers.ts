@@ -23,7 +23,7 @@ import {
   type AgentEvent,
   commandFromEventPayload,
   type Sender,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import { jsonObjectFrom } from "./json.ts";
 import type { SceneSlot } from "./scenes.ts";
 

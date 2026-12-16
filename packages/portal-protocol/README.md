@@ -1,4 +1,4 @@
-# portal-protocol — the portal.v1 SDK
+# @portal-protocol/core — the portal.v1 SDK
 
 `portal.v1` is a protocol for talking to agents over plain HTTP: JSON
 requests, Server-Sent Events for streaming, sessions as resources. This
@@ -6,10 +6,10 @@ package is its TypeScript SDK — a client, a server engine, a deterministic
 fixture agent, and a black-box conformance suite. Its one runtime
 dependency is `@noble/hashes` (portable SHA-256), and it is portable:
 browsers, Bun, and Node 18+ (anything with `fetch` and `ReadableStream`).
-Node-only helpers are in `portal-protocol/v1/node`.
+Node-only helpers are in `@portal-protocol/core/v1/node`.
 
 ```ts
-import { AgentClient, createAgentServer } from "portal-protocol/v1";
+import { AgentClient, createAgentServer } from "@portal-protocol/core/v1";
 ```
 
 This README is the practical guide. The documents around it:
@@ -70,7 +70,7 @@ An agent is one async function. The engine owns every protocol obligation
 just narrates its work through the turn context:
 
 ```ts
-import { createAgentServer, promptText } from "portal-protocol/v1";
+import { createAgentServer, promptText } from "@portal-protocol/core/v1";
 
 const server = createAgentServer({
   name: "greeter",
@@ -88,7 +88,7 @@ Bun.serve({ port: 8787, fetch: server.fetch, idleTimeout: 30 });
 Talking to it:
 
 ```ts
-import { AgentClient } from "portal-protocol/v1";
+import { AgentClient } from "@portal-protocol/core/v1";
 
 const client = new AgentClient({ baseUrl: "http://localhost:8787" });
 const session = await client.createSession({ platform: "cli" });
@@ -434,7 +434,7 @@ A scene's source is one document (`html`) or a bundle (`entry` + `files`, a
 built web app whose files are each `{ text }` or `{ file }`, a `files:`
 reference to a session file). Node and Bun agents read a build directory with
 `sceneFilesFromDirectory(dir, { publishFile })` from
-`portal-protocol/v1/node`. It publishes the binary files as session files
+`@portal-protocol/core/v1/node`. It publishes the binary files as session files
 (see [Session files](#session-files)) and sends small text inline. With
 `publishFile`, a text file over 64 KiB (`inlineTextMaxBytes`), the entry
 included, is published too, and so are the largest text files while the inline
@@ -442,7 +442,7 @@ text is over 256 KiB (`inlineTextBudgetBytes`). Session files belong to one
 session, so call it for each session with that session's `publishFile`:
 
 ```ts
-import { sceneFilesFromDirectory } from "portal-protocol/v1/node";
+import { sceneFilesFromDirectory } from "@portal-protocol/core/v1/node";
 
 const files = await sceneFilesFromDirectory("app/dist", {
   publishFile: (path, bytes) => ctx.publishFile(path, bytes),
@@ -481,7 +481,7 @@ new scene event never exceeds `SCENE_EVENT_MAX_WIRE_BYTES` (2 MiB). A stored
 log keeps the earlier limits: `parseAgentEvent(value, { stored: true })` checks
 against the `SCENE_STORED_*` values (10 MiB of HTML or text, about 15.2 MB for
 one event). Pass `compressEvents:
-gzipEventStream` (also from `portal-protocol/v1/node`) to `createAgentServer`
+gzipEventStream` (also from `@portal-protocol/core/v1/node`) to `createAgentServer`
 to gzip the event stream for clients that accept it. Initial state and custom data are finite
 JSON, limited to 64 KiB and 32 container levels. IDs and event names are limited
 to 128 UTF-8 bytes. See the scene contract ("Scenes" in
@@ -496,7 +496,7 @@ reference ("Files" in [Portal.md](https://github.com/5d-tech/protocols/blob/main
 An agent has files when it passes a store to the server:
 
 ```ts
-import { DiskFileStore } from "portal-protocol/v1/node";
+import { DiskFileStore } from "@portal-protocol/core/v1/node";
 
 const agent = createAgentServer({
   name: "renderer",
@@ -526,7 +526,7 @@ they hold. `SessionFileStore` is the interface to implement for another
 store; its `put` gets the path for a published file, so a store that keeps
 files by path can write them there.
 An agent run by an axe host keeps its files in `FILES_ROOT` with
-`axe-kit`'s `FilesRootStore`.
+`@5d-tech/agent-core`'s `FilesRootStore`.
 
 A client uploads with `session.uploadFile(bytes, { name })`, which posts the
 bytes and then sends `addFile`; after it returns, a prompt can attach the file
@@ -574,7 +574,7 @@ shape, delta/messageEnd consistency, replay, catch-up, cancellation,
 idempotency, multi-device fan-out, …):
 
 ```ts
-import { createFixtureAgent, runConformance } from "portal-protocol/v1";
+import { createFixtureAgent, runConformance } from "@portal-protocol/core/v1";
 
 const server = Bun.serve({ port: 0, fetch: createFixtureAgent().fetch, idleTimeout: 30 });
 const report = await runConformance({ baseUrl: `http://localhost:${server.port}` });

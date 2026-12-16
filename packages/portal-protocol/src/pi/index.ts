@@ -1,4 +1,4 @@
-// portal-protocol/pi: serves a Pi agent (`@earendil-works/pi-coding-agent`)
+// @portal-protocol/core/pi: serves a Pi agent (`@earendil-works/pi-coding-agent`)
 // over Portal. Pi owns the agent; this package maps Portal sessions,
 // turns and the event log onto Pi sessions.
 

@@ -4,7 +4,7 @@ A spike: an agent with a scene, written as an event loop. A coding agent
 building one should read the build-agent skill's
 [scene-app.md](https://github.com/5d-tech/protocols/blob/main/.agents/skills/build-agent/scene-app.md). The design is in
 [plans/2026-11-04-scene-app-loop.md](https://github.com/5d-tech/protocols/blob/main/plans/2026-11-04-scene-app-loop.md).
-It sits on the scene kit in `axe-kit` (the wire) and the SDK's
+It sits on the scene kit in `@5d-tech/agent-core` (the wire) and the SDK's
 `createAgentServer` (Portal). It does not run on Pi.
 
 ## The model
@@ -233,7 +233,7 @@ A runtime call that needs the owner's approval waits for them, in a turn
 a block on the wire ([Portal.md, "Blocks"](https://github.com/5d-tech/protocols/blob/main/portal/specs/Portal.md#blocks)),
 so the agent's card lists `blocks`:
 
-- **In a turn**, the call's tool card is blocked; see axe-kit's
+- **In a turn**, the call's tool card is blocked; see @5d-tech/agent-core's
   `createRuntimeRound`.
 - **In a task**, the task's chat gets a block of no turn. Its `blocked`
   event carries the runtime's approval card unchanged, a `recheck` from

@@ -1,4 +1,4 @@
-// Public API for `axe-protocol`.
+// Public API for `@axe-protocol/core`.
 //
 // This package owns the `.axe` bundle file format: zip writer/reader, lockfile
 // schema, and the streaming integrity checker (`validateBundle`). Consumer apps

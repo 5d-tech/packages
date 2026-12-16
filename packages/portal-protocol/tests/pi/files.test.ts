@@ -21,7 +21,7 @@ import {
   fileResource,
   MemoryFileStore,
   textBlock,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import { isOpenedInside } from "../../src/pi/file-tools.ts";
 import { sessionFromHistory } from "../../src/pi/history.ts";
 import {

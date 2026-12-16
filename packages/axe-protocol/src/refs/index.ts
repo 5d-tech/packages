@@ -1,4 +1,4 @@
-// Public surface of axe-protocol/refs: the rules for the three parts of
+// Public surface of @axe-protocol/core/refs: the rules for the three parts of
 // an agent ref (`@handle/name[@version]`). The handle names the owner's
 // namespace on Agency, the name is the agent's `agent.json` name, and the
 // version is the published version key. Agency validates the same rules on

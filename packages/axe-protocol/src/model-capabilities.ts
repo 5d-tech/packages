@@ -5,7 +5,7 @@
 // `manifest.ts` (which pulls in zod) and the package's main entry (which pulls
 // in node-only packing/signing code) so browser consumers — the web create
 // form — can import just these constants via the
-// `axe-protocol/model-capabilities` subpath without dragging those deps
+// `@axe-protocol/core/model-capabilities` subpath without dragging those deps
 // into the bundle. The backend imports them through the main entry, which
 // re-exports them.
 //

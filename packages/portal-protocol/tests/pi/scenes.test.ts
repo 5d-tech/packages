@@ -15,7 +15,7 @@ import {
   MemoryFileStore,
   OPENING_TURN_ID,
   textBlock,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import type { OwnInput } from "../../src/pi/index.ts";
 import { fakeBroker, type ModelStep, stopFakes } from "./fake-broker.ts";
 import { nth, startServer, userTexts } from "./helpers.ts";

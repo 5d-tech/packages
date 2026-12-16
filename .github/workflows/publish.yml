@@ -3,7 +3,7 @@
 # skipped, so a rerun publishes only what is missing.
 #
 # Needs two secrets: NPM_TOKEN (an npm automation token that may publish
-# portal-protocol, axe-protocol, axe-kit, pic-kit and @5d-tech/scene-loop) and
+# @portal-protocol/core, @axe-protocol/core, @5d-tech/agent-core, @pic-protocol/core and @5d-tech/scene-loop) and
 # PROTOCOLS_READ_TOKEN (see ci.yml).
 name: Publish
 

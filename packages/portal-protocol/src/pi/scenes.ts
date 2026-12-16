@@ -25,8 +25,8 @@ import {
   type SceneDefinition,
   type TurnOutputContext,
   type TurnResult,
-} from "portal-protocol/v1";
-import { sceneFilesFromDirectory } from "portal-protocol/v1/node";
+} from "@portal-protocol/core/v1";
+import { sceneFilesFromDirectory } from "@portal-protocol/core/v1/node";
 import { openFileInside } from "./file-tools.ts";
 
 /** The tools that take a whole document as input. Their `html` is left out

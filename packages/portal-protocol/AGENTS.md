@@ -1,10 +1,10 @@
-# portal-protocol
+# @portal-protocol/core
 
 Context for coding agents in this package. The TypeScript SDK for
 **portal.v1** — the Portal client to agent protocol (JSON + SSE):
 sessions as resources, command/event model, events-mode hydration, forking.
-Import from `portal-protocol/v1` (the portable surface). Node and Bun
-agents can also import `portal-protocol/v1/node` (`src/v1/node.ts`):
+Import from `@portal-protocol/core/v1` (the portable surface). Node and Bun
+agents can also import `@portal-protocol/core/v1/node` (`src/v1/node.ts`):
 `gzipEventStream`, the `compressEvents` hook for the server, and
 `sceneFilesFromDirectory`, which reads a built web app into a scene bundle. Normative spec:
 `portal/specs/Portal.md` in the protocols repository, checked out at
@@ -15,8 +15,8 @@ agents can also import `portal-protocol/v1/node` (`src/v1/node.ts`):
 ```
 vendor/protocols/portal/specs/main.tsp   portal.v1 schema source (TypeSpec → OpenAPI)
 src/v1/                      SDK: types, sse, client, server, fixture, conformance
-src/v1/index.ts              public surface (import via portal-protocol/v1)
-src/v1/node.ts               Node/Bun-only helpers (import via portal-protocol/v1/node)
+src/v1/index.ts              public surface (import via @portal-protocol/core/v1)
+src/v1/node.ts               Node/Bun-only helpers (import via @portal-protocol/core/v1/node)
 src/v1/scene-bundle.ts       scene bundle rules: paths, content types, limits
 src/v1/v1.test.ts            conformance + regression tests (real Bun.serve, no mocks)
 src/v1/conformance.ts        runConformance: the black-box suite for any live endpoint
@@ -52,7 +52,7 @@ tests), `codex` (a real-tool agent on the SDK server engine) and `resume`
 
 ## Common commands
 
-Run from this package (or use `bun --filter portal-protocol <script>` from the root):
+Run from this package (or use `bun --filter @portal-protocol/core <script>` from the root):
 
 ```bash
 bun run typecheck    # tsc --noEmit

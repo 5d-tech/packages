@@ -18,12 +18,13 @@ import ts from "typescript";
 const root = join(import.meta.dirname, "..");
 const out = join(root, "dist/npm");
 // In dependency order: npm publish runs through this list.
+// Folder names under packages/.
 const order = [
   "portal-protocol",
   "axe-protocol",
-  "axe-kit",
+  "agent-core",
   "scene-loop",
-  "pic-kit",
+  "pic-protocol",
 ];
 const packages = order.map((folder) => {
   const directory = `packages/${folder}`;

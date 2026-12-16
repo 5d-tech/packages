@@ -1,4 +1,4 @@
-// Public surface of the portal.v1 SDK (import from "portal-protocol/v1").
+// Public surface of the portal.v1 SDK (import from "@portal-protocol/core/v1").
 //
 // This is the JSON+SSE successor to the Connect-based agent.v1 surface in
 // ../index.ts; the two coexist until the migration plan's Phase 5 deletes the

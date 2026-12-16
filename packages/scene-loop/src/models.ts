@@ -18,12 +18,12 @@ import {
   type SystemOneQuestion,
   systemOneAccessFrom,
   withModelAlias,
-} from "axe-kit";
+} from "@5d-tech/agent-core";
 import {
   type JsonObject,
   type JsonValue,
   parseJsonText,
-} from "portal-protocol/v1";
+} from "@portal-protocol/core/v1";
 import type { ModelReply, Question, Questions } from "./types.ts";
 
 /** One answer as the loop holds it before it is typed. */
