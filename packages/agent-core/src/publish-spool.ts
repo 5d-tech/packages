@@ -33,7 +33,7 @@
 // an older version), it is kept for the next
 // RECHECK_POLLS polls (a few seconds at the default interval, longer than that
 // gap and short enough that the usual case, a version the session never had,
-// is dropped at once): if that exact version then shows in the list, it is
+// is dropped soon): if that exact version then shows in the list, it is
 // removed against it. A later line for the path, the end of the bound, or the
 // session closing drops it. It is per-session state: the cursor does not wait.
 // The follower lists each session's files before it reads the spool: a
@@ -151,7 +151,7 @@ export function parsePublishedFile(line: string): PublishedFile | undefined {
   return { path, sha256, size, mimeType };
 }
 
-/** How many polls a removal that found nothing is kept (see the file comment). */
+/** How many polls a removal waits for its version (see the file comment). */
 const RECHECK_POLLS = 3;
 
 /**
@@ -301,15 +301,19 @@ export function followPublishSpool(
     const entries = [...waiting];
     waiting.clear();
     const newer = new Set(lines.slice(from).map((line) => line.path));
+    let files: FileListEntry[];
+    try {
+      files = options.server.listFiles(sessionId);
+    } catch {
+      // The session closed meanwhile.
+      pending.delete(sessionId);
+      return;
+    }
     for (const [path, entry] of entries) {
       const { file } = entry;
       if (newer.has(path)) continue;
       try {
-        if (
-          options.server
-            .listFiles(sessionId)
-            .some((f) => f.path === path && f.sha256 === file.sha256)
-        ) {
+        if (files.some((f) => f.path === path && f.sha256 === file.sha256)) {
           await options.server.removeFile(sessionId, path, {
             ifCurrent: file.sha256,
           });
