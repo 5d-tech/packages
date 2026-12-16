@@ -22,9 +22,20 @@
 // newer publish overtook, does nothing. A removal whose version was published
 // within the same unread lines folds to a removal of the version the session
 // has: the session never had it, and its bytes are gone.
-// When such a removal is refused because the agent published that very
-// version meanwhile, it is removed at once against that version only; a
-// different version the agent published stays.
+// When such a removal finds nothing to remove (the session had no file at the
+// list, or the agent published that very version after it), the path is listed
+// again: if it now shows exactly the named version, that version is removed at
+// once, against that version only; a different version the agent published
+// stays.
+// The agent's own publish writes its spool line before the version reaches
+// the session's list. When a removal of a version published in these lines
+// does not remove that version itself (it found nothing, or the fold removed
+// an older version), it is kept for the next
+// RECHECK_POLLS polls (a few seconds at the default interval, longer than that
+// gap and short enough that the usual case, a version the session never had,
+// is dropped soon): if that exact version then shows in the list, it is
+// removed against it. A later line for the path, the end of the bound, or the
+// session closing drops it. It is per-session state: the cursor does not wait.
 // The follower lists each session's files before it reads the spool: a
 // version the agent published itself was spooled before its `fileAdded`, so
 // a version in the list is never newer than the lines read after it.
@@ -140,6 +151,9 @@ export function parsePublishedFile(line: string): PublishedFile | undefined {
   return { path, sha256, size, mimeType };
 }
 
+/** How many polls a removal waits for its version (see the file comment). */
+const RECHECK_POLLS = 3;
+
 /**
  * Starts following the spool. Every `intervalMs` it reads the lines added
  * since the last read and announces them to each open session. A session
@@ -151,6 +165,12 @@ export function followPublishSpool(
   const lines: SpoolLine[] = [];
   /** How many of `lines` each open session has been given. */
   const given = new Map<string, number>();
+  /** Removals waiting for the agent's publish to reach a session's list, by
+   * session and path. */
+  const pending = new Map<
+    string,
+    Map<string, { file: SpoolLine; pollsLeft: number }>
+  >();
   let offset = 0;
   let partial = "";
   // One decoder for the whole spool: a read can end inside a multibyte
@@ -175,6 +195,7 @@ export function followPublishSpool(
       decoder = new TextDecoder();
       lines.length = 0;
       given.clear();
+      pending.clear();
     }
     const handle = await open(options.file, "r");
     try {
@@ -215,36 +236,45 @@ export function followPublishSpool(
       try {
         if ("removed" in file) {
           // A compare-and-set, as for a publish: a version the agent
-          // published since the list is never removed. Its own publish
-          // line follows this one, so nothing is left to do.
+          // published since the list is never removed, unless it is the
+          // very version this line names (below). Its own publish line
+          // follows this one, so nothing is left to do.
           // A version published in these lines and already removed never
           // reached the session: remove the version it has instead.
-          const target =
+          const named =
             seen === file.sha256 ||
-            published.has(`${file.path}\n${file.sha256}`)
-              ? seen
-              : null;
-          if (target !== null) {
-            const event = await options.server.removeFile(
-              sessionId,
-              file.path,
-              {
-                ifCurrent: target,
-              },
-            );
-            // The path changed since the list. When the agent now has the
-            // very version this line names (it published it itself), remove
-            // that version, and only that one. A different version is live,
-            // with its bytes: it is left alone.
-            if (
-              event === undefined &&
-              options.server
-                .listFiles(sessionId)
-                .some((f) => f.path === file.path && f.sha256 === file.sha256)
-            )
-              await options.server.removeFile(sessionId, file.path, {
+            published.has(`${file.path}\n${file.sha256}`);
+          if (!named) continue;
+          const event =
+            seen === null
+              ? undefined
+              : await options.server.removeFile(sessionId, file.path, {
+                  ifCurrent: seen,
+                });
+          // Whether the version this line names is gone from the session.
+          let gone = event !== undefined && seen === file.sha256;
+          // Nothing was removed: the session had no file at the list, or
+          // the path changed since. When the agent now has the very version
+          // this line names (it published it itself, after the list), remove
+          // that version, and only that one. A different version is live,
+          // with its bytes: it is left alone.
+          if (
+            event === undefined &&
+            options.server
+              .listFiles(sessionId)
+              .some((f) => f.path === file.path && f.sha256 === file.sha256)
+          )
+            gone =
+              (await options.server.removeFile(sessionId, file.path, {
                 ifCurrent: file.sha256,
-              });
+              })) !== undefined;
+          // The agent's publish of the named version may not have reached
+          // the list yet, whether the fold removed an older version or
+          // nothing was removed: wait for it.
+          if (!gone && published.has(`${file.path}\n${file.sha256}`)) {
+            const waiting = pending.get(sessionId) ?? new Map();
+            waiting.set(file.path, { file, pollsLeft: RECHECK_POLLS });
+            pending.set(sessionId, waiting);
           }
           continue;
         }
@@ -262,6 +292,43 @@ export function followPublishSpool(
     return complete;
   }
 
+  /** Gives the removals waiting on a session another look: removes the
+   * version that now shows in its list, drops one that a newer line
+   * overtook, and keeps the rest until their polls run out. */
+  async function recheck(sessionId: string, from: number): Promise<void> {
+    const waiting = pending.get(sessionId);
+    if (waiting === undefined) return;
+    const entries = [...waiting];
+    waiting.clear();
+    const newer = new Set(lines.slice(from).map((line) => line.path));
+    let files: FileListEntry[];
+    try {
+      files = options.server.listFiles(sessionId);
+    } catch {
+      // The session closed meanwhile.
+      pending.delete(sessionId);
+      return;
+    }
+    for (const [path, entry] of entries) {
+      const { file } = entry;
+      if (newer.has(path)) continue;
+      try {
+        if (files.some((f) => f.path === path && f.sha256 === file.sha256)) {
+          await options.server.removeFile(sessionId, path, {
+            ifCurrent: file.sha256,
+          });
+          continue;
+        }
+      } catch (error) {
+        // Kept like a miss: tried again at the next poll, within the limit.
+        onError(file, error instanceof Error ? error.message : String(error));
+      }
+      if (entry.pollsLeft > 1)
+        waiting.set(path, { file, pollsLeft: entry.pollsLeft - 1 });
+    }
+    if (waiting.size === 0) pending.delete(sessionId);
+  }
+
   /** One read and one round of announcements. */
   async function pollOnce(): Promise<void> {
     // Each session's files, listed before the read (see the file comment).
@@ -275,10 +342,14 @@ export function followPublishSpool(
       }
     }
     await readNew();
-    for (const sessionId of given.keys())
-      if (!listed.has(sessionId)) given.delete(sessionId);
+    for (const sessionId of [...given.keys(), ...pending.keys()])
+      if (!listed.has(sessionId)) {
+        given.delete(sessionId);
+        pending.delete(sessionId);
+      }
     for (const [sessionId, current] of listed) {
       const from = given.get(sessionId) ?? 0;
+      await recheck(sessionId, from);
       if (from === lines.length && given.has(sessionId)) continue;
       const end = lines.length;
       if (await announceTo(sessionId, from, current)) given.set(sessionId, end);
