@@ -221,12 +221,20 @@ including when you pass `--image`. It stops if `uname -sm` and
 Older versions of `aex pack` wrote this target even when the source omitted
 it. Repack portable agents from source to restore automatic selection.
 
-On Apple silicon, you can [prepare a multi-platform image](prototype/vz/README.md)
-and enable automatic selection. Portable agents use ARM64 microsandbox.
-Agents that declare `linux/amd64-glibc` use Apple Virtualization with Rosetta.
-Both paths use the same pinned release. The Apple VM requires an explicit
-`--api-url` and has no network adapter. It refuses unsupported requests,
-including PIC, general internet access and project mounts.
+On Apple silicon, run `aex apple-vm install` once to enable automatic selection.
+This requires Rosetta, private APFS storage, Docker with Buildx, jq and Zig.
+The npm release includes the signed helper. Source-only kits also need Rust,
+Cargo and Xcode Command Line Tools. The installer downloads a 697 MB Kata
+archive to get the ARM64 kernel. Use `--kernel /absolute/path/to/Image` to
+supply your own. See [setup and isolation](prototype/vz/README.md).
+
+Portable agents use ARM64 microsandbox. Agents that declare
+`linux/amd64-glibc` use Apple Virtualization with Rosetta. Both use the same
+pinned OCI release. Offline Apple VMs have no network adapter. When granted,
+internet access uses microsandbox's public network policy. The host brokers
+model and PIC requests in both modes. Session files stay local. Project
+mounts, custom disk sizes, chat imports and `--pull` are not supported.
+Set `AEX_VZ_HOME=''` to disable automatic selection for a command.
 
 Some older Bun releases declare both AMD64 and internet access. In terminal
 chat, a configured Apple silicon Mac can offer to run a separate local copy

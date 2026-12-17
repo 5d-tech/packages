@@ -1,6 +1,9 @@
-// ARM64 PID 1 for a disposable x86-64 agrt root. Only loopback and virtio sockets are available.
+// ARM64 PID 1 for a disposable x86-64 agrt root. The host controls the optional NIC.
 #include <fcntl.h>
-#include <linux/if.h>
+#include <time.h>
+#include <net/if.h>
+#include <net/route.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
@@ -35,9 +38,41 @@ static void rosetta(void) {
     close(fd);
 }
 
+/** Set an IPv4 address in an interface or route request. */
+static void address(struct sockaddr *dest, const char *text) {
+    struct sockaddr_in *ip = (struct sockaddr_in *)dest;
+    ip->sin_family = AF_INET;
+    if (inet_pton(AF_INET, text, &ip->sin_addr) != 1) fail("IPv4 address");
+}
+
+/** Use microsandbox slot zero. Each VM has its own isolated userspace stack. */
+static void network(int fd) {
+    struct ifreq nic = { .ifr_name = "eth0" };
+    address(&nic.ifr_addr, "172.16.0.2");
+    if (ioctl(fd, SIOCSIFADDR, &nic)) fail("address");
+    address(&nic.ifr_netmask, "255.255.255.252");
+    if (ioctl(fd, SIOCSIFNETMASK, &nic)) fail("netmask");
+    nic.ifr_flags = IFF_UP;
+    if (ioctl(fd, SIOCSIFFLAGS, &nic)) fail("eth0");
+    struct rtentry route = { .rt_flags = RTF_UP | RTF_GATEWAY };
+    address(&route.rt_dst, "0.0.0.0");
+    address(&route.rt_genmask, "0.0.0.0");
+    address(&route.rt_gateway, "172.16.0.1");
+    if (ioctl(fd, SIOCADDRT, &route)) fail("route");
+    FILE *dns = fopen("/etc/resolv.conf", "w");
+    if (!dns || fputs("nameserver 172.16.0.1\n", dns) < 0 || fclose(dns)) fail("dns");
+}
+
 /** Mount the session directories, start the guest control process and reap orphans. */
 int main(void) {
-    attach("devtmpfs", "/dev", "devtmpfs", 0);
+    // Some kernels mount devtmpfs before PID 1. Others start without an RTC.
+    struct stat info;
+    if (stat("/dev/null", &info) || !S_ISCHR(info.st_mode))
+        attach("devtmpfs", "/dev", "devtmpfs", 0);
+    const char *epoch = getenv("aex_epoch");
+    if (!epoch) fail("missing clock");
+    struct timespec now = { .tv_sec = atoll(epoch) };
+    if (clock_settime(CLOCK_REALTIME, &now)) fail("clock");
     attach("proc", "/proc", "proc", 0);
     attach("sysfs", "/sys", "sysfs", 0);
     attach("tmpfs", "/dev/shm", "tmpfs", 0);
@@ -49,6 +84,7 @@ int main(void) {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     struct ifreq lo = { .ifr_name = "lo", .ifr_flags = IFF_UP };
     if (fd < 0 || ioctl(fd, SIOCSIFFLAGS, &lo)) fail("loopback");
+    if (getenv("aex_public")) network(fd);
     close(fd);
     setenv("PATH", "/usr/local/bin:/usr/bin:/bin:/app", 1);
     pid_t child = fork();

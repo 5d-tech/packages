@@ -309,6 +309,13 @@ test("only a confirmed copy can remove the target and it preserves permissions a
   const { staged, opts, digest, original, path } = await stageLegacyScript();
   const io = { isTTY: true, pick: async () => "copy", warn() {} };
   try {
+    expect(
+      await offerPortableCopy(opts, staged, digest, {
+        ...io,
+        pick: async () => "original",
+      }),
+    ).toBeUndefined();
+    expect(hashBytes(await readFile(path))).toBe(digest);
     for (const choice of ["stop", undefined]) {
       await expect(
         offerPortableCopy(opts, staged, digest, {

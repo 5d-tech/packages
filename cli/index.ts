@@ -375,7 +375,7 @@ program
   )
   .option(
     "--apple-vz",
-    "Experimental Apple silicon VM with Rosetta, no internet and an explicit --api-url",
+    "Use Apple Virtualization with Rosetta (see aex apple-vm install)",
     false,
   )
   .option(
@@ -1131,6 +1131,26 @@ sessions
       );
     } catch (err) {
       console.error(formatCliError("sessions prune", cliErrorMessage(err)));
+      process.exit(1);
+    }
+  });
+
+program
+  .command("apple-vm")
+  .description("Set up Rosetta for AMD64 agents on Apple silicon")
+  .command("install")
+  .description("Install the helper, ARM64 kernel and a pinned AMD64 guest disk")
+  .option(
+    "--kernel <path>",
+    "Use a trusted local ARM64 Image instead of downloading the Kata archive (697 MB)",
+  )
+  .option("--image <ref>", "Multi-platform agrt index pinned by SHA-256")
+  .action(async (opts: { kernel?: string; image?: string }) => {
+    try {
+      const { installAppleVm } = await import("./src/cli/appleInstall");
+      await installAppleVm(opts);
+    } catch (err) {
+      console.error(formatCliError("apple-vm install", cliErrorMessage(err)));
       process.exit(1);
     }
   });

@@ -9,6 +9,7 @@
   },
   "files": [
     "dist/aex.mjs",
+    "dist/aex-vz",
     "dist/scenes/*.js",
     "dist/scenes/renderer.mjs",
     "dist/scenes/raw/main.cjs",

@@ -1,6 +1,10 @@
-// The isolated VM can request inference over vsock. Only this host process
+// The VM can request inference and PIC services over vsock. Only this host process
 // knows the provider URL and token. Guest headers never select a destination.
-import { createServer, request as httpRequest } from "node:http";
+import {
+  createServer,
+  request as httpRequest,
+  type OutgoingHttpHeaders,
+} from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { SandboxSpec } from "./run";
 
@@ -41,34 +45,87 @@ const defaults = {
   idleMs: 120_000,
 };
 
-/** A private reverse proxy with one fixed origin and one budget per VM. */
+type Pic = { runtime: URL; localPort?: number };
+
+/** Match only the PIC protocol endpoints. Never forward a guest URL or query. */
+function picRoute(method: string | undefined, path: string | undefined) {
+  if (method === "GET" && path === "/v1/models") return "/models";
+  if (method !== "POST" || !path) return;
+  if (path === "/rt/mcp") return "/mcp";
+  if (
+    [
+      "/v1/chat/completions",
+      "/v1/images/generations",
+      "/v1/images/edits",
+      "/v1/audio/speech",
+      "/v1/systemone",
+    ].includes(path)
+  )
+    return path.slice(3);
+  return;
+}
+
+/** Permit HTTP credentials only to the exact pair served by this launch's local PIC. */
+function destinations(base: URL, secret: SandboxSpec["authSecret"], pic?: Pic) {
+  const port = pic?.localPort;
+  if (port !== undefined) {
+    const origin = "http://host.microsandbox.internal:" + port;
+    if (
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535 ||
+      base.href !== origin + "/tokens" ||
+      pic?.runtime.href !== origin + "/rt"
+    )
+      throw new Error("Invalid local Apple VM PIC endpoint.");
+  }
+  if (
+    (pic && !secret) ||
+    (secret &&
+      (pic ? [base, pic.runtime] : [base]).some(
+        (url) =>
+          (port === undefined && url.protocol !== "https:") ||
+          !secret.allowedHosts.includes(url.host),
+      ))
+  )
+    throw new Error(
+      "Apple VM refused an untrusted model credential destination.",
+    );
+  const models = new URL(base);
+  const runtime = pic && new URL(pic.runtime);
+  if (port !== undefined && runtime) {
+    models.hostname = "127.0.0.1";
+    runtime.hostname = "127.0.0.1";
+  }
+  return { models, runtime };
+}
+
+/** A private reverse proxy with fixed origins and one budget per VM. */
 export function modelBroker(
   base: URL,
   secret: SandboxSpec["authSecret"],
   overrides: Partial<typeof defaults> = {},
+  pic?: Pic,
 ) {
-  if (
-    secret &&
-    (base.protocol !== "https:" || !secret.allowedHosts.includes(base.host))
-  ) {
-    throw new Error(
-      "Apple VM refused an untrusted model credential destination.",
-    );
-  }
+  const { models, runtime } = destinations(base, secret, pic);
   const limits = { ...defaults, ...overrides };
   const active = new Set<AbortController>();
   const server = createServer((req, res) => {
     // One exchange per channel. A refused upload must not occupy a keep-alive slot.
     res.setHeader("connection", "close");
-    const route = inferenceRoute(req.method, req.url);
+    const route = (pic ? picRoute : inferenceRoute)(req.method, req.url);
     if (
       !route ||
+      (route === "/mcp" && req.headers.origin !== undefined) ||
       (secret && req.headers.authorization !== `Bearer ${secret.placeholder}`)
     ) {
       res.writeHead(403).end();
       return;
     }
-    const declared = Number(req.headers["content-length"] ?? limits.bodyBytes);
+    const declared = Number(
+      req.headers["content-length"] ??
+        (req.headers["transfer-encoding"] ? limits.bodyBytes : 0),
+    );
     if (
       !Number.isSafeInteger(declared) ||
       declared < 0 ||
@@ -117,19 +174,28 @@ export function modelBroker(
       if (controller.signal.aborted) return;
       clearTimeout(timer);
       timer = setTimeout(() => fail(504), limits.idleMs);
-      const url = new URL(base.href);
+      const url = new URL(route === "/mcp" && runtime ? runtime : models);
       url.pathname = url.pathname.replace(/\/$/u, "") + route;
-      const request = base.protocol === "https:" ? httpsRequest : httpRequest;
-      const headers = secret
-        ? {
-            "content-type": "application/json",
-            authorization: `Bearer ${secret.value}`,
-          }
-        : { "content-type": "application/json" };
+      const request = url.protocol === "https:" ? httpsRequest : httpRequest;
+      const headers: OutgoingHttpHeaders = {
+        "content-type": "application/json",
+      };
+      if (secret) headers.authorization = "Bearer " + secret.value;
+      if (pic) {
+        const fields =
+          route === "/mcp"
+            ? ["mcp-method", "mcp-name", "mcp-protocol-version"]
+            : ["idempotency-key"];
+        for (const name of ["accept", "content-type", ...fields]) {
+          const value = req.headers[name];
+          if (value !== undefined && !Array.isArray(value))
+            headers[name] = value;
+        }
+      }
       const upstream = request(
         url,
         {
-          method: "POST",
+          method: req.method,
           signal: controller.signal,
           headers,
         },

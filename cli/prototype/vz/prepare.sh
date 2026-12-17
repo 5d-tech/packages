@@ -16,7 +16,7 @@ seed="$AEX_VZ_HOME/images/$digest"
 work=$(mktemp -d "$AEX_VZ_HOME/prepare.XXXXXXXX")
 # Only remove the temporary container and the private directory created by this invocation.
 cleanup() {
-  if [[ -n "${container:-}" ]]; then docker rm "$container" >/dev/null; fi
+  if [[ -n "${container:-}" ]]; then docker rm "$container" >/dev/null || true; fi
   rm -rf "$work"
 }
 container=

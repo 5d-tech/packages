@@ -17,7 +17,7 @@ mkfile -n 6g seed
 printf abc | dd of=seed conv=notrunc 2>/dev/null
 digest=$("$helper" --disk-digest seed)
 printf abd | dd of=seed conv=notrunc 2>/dev/null
-if "$helper" missing-kernel "$work/seed" 1 1024 . . . "$digest" 2>error; then
+if "$helper" missing-kernel "$work/seed" 1 1024 . . . "$digest" none 2>error; then
   exit 1
 fi
 grep -q 'disk digest mismatch' error

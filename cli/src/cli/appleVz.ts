@@ -1,5 +1,4 @@
-// Opt-in Apple Virtualization prototype. A signed helper owns a VM with
-// no NIC. Each run gets private Unix sockets and a clone of the seed disk.
+// Opt-in Apple Virtualization. Credentials use vsock in both network modes.
 import { spawn } from "node:child_process";
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import {
@@ -23,30 +22,18 @@ export function checkApplePolicy(
   opts: RunLocalAgentOptions,
   manifest: Pick<AgentManifest, "env" | "network">,
 ) {
-  if (manifest.network !== "none")
-    throw new Error(
-      "The Apple VM has no network adapter. This agent requests internet access. Use an x86-64 host or a portable release without env.target.",
-    );
   if (manifest.env.resources?.diskMiB !== undefined)
     throw new Error("Apple VM cannot guarantee a custom disk minimum.");
-  if (!opts.apiUrl?.trim() || opts.runtimeProfile)
-    throw new Error("Apple VM needs an explicit --api-url for model access.");
-  modelBase(opts.apiUrl);
-  if (
-    opts.pull ||
-    opts.fromExport ||
-    opts.internet ||
-    opts.mounts?.length ||
-    opts.workspace
-  )
+  if (opts.apiUrl !== undefined) modelBase(opts.apiUrl);
+  if (opts.pull || opts.fromExport || opts.mounts?.length || opts.workspace)
     throw new Error(
-      "Apple VM uses a prepared disk, isolated networking and session folders only. Omit --pull, --from-export, --internet, --workspace and --mount.",
+      "Apple VM uses a prepared disk, isolated networking and session folders only. Omit --pull, --from-export, --workspace and --mount.",
     );
 }
 
 // SHA-256 of init.c followed by guest.py. The test checks this against the sources.
 export const bootShim =
-  "6a73670637f592b5f58746179d8945e8d738c61f136c2910c6602cc738f2b797";
+  "7fb0a695b17cc1cb7df76ab721aacbc08ee1011921967e04666bece3f4591419";
 
 /** Check the host files before allocating a session. */
 export async function appleOptions(
@@ -70,7 +57,7 @@ export async function appleOptions(
     )
     .catch(() => {
       throw new Error(
-        "Missing or stale Apple VM disk receipt. Run prepare.sh again.",
+        "Missing or stale Apple VM disk receipt. Run aex apple-vm install again.",
       );
     });
   await Promise.all([
@@ -80,6 +67,7 @@ export async function appleOptions(
   ]);
   return {
     ...opts,
+    appleVz: true,
     sandboxFactory: (spec) => bootApple(home, kernel, disk, receipt.disk, spec),
   };
 }
@@ -97,19 +85,21 @@ export function appleShares(
   >,
 ) {
   const [state, files] = spec.mounts;
+  const { TOKENS_URL, PIC_TOKENS_URL, RT_URL, PIC_URL, AGENCY_RUNTIME_URL } =
+    spec.env;
+  const allowed = spec.internetOff?.allowedUrls;
+  const expected = RT_URL ? [TOKENS_URL, RT_URL] : [TOKENS_URL];
   if (
-    spec.internetOff?.allowedUrls.length !== 1 ||
-    spec.internetOff.allowedUrls[0] !== spec.env.TOKENS_URL ||
-    spec.env.PIC_TOKENS_URL !== spec.env.TOKENS_URL ||
-    spec.env.AGENCY_RUNTIME_URL ||
-    spec.localRuntimePort !== undefined ||
-    spec.env.RT_URL ||
-    spec.env.PIC_URL ||
+    (allowed &&
+      (allowed.length !== expected.length ||
+        expected.some((url, i) => url !== allowed[i]))) ||
+    PIC_TOKENS_URL !== TOKENS_URL ||
+    AGENCY_RUNTIME_URL !== RT_URL ||
+    PIC_URL !== RT_URL ||
+    (spec.localRuntimePort !== undefined && !RT_URL) ||
     spec.guestPort !== 8082
   )
-    throw new Error(
-      "Apple VM supports network none and direct model access only.",
-    );
+    throw new Error("Unsupported Apple VM service or network policy.");
   if (spec.diskMiB !== undefined)
     throw new Error("Apple VM cannot guarantee a custom disk minimum.");
   if (
@@ -198,12 +188,27 @@ async function bootApple(
   spec: SandboxSpec,
 ): Promise<SandboxLike> {
   const shares = appleShares(spec);
-  const model = modelBroker(modelBase(spec.env.TOKENS_URL), spec.authSecret);
+  const runtime = spec.env.RT_URL;
+  const model = modelBroker(
+    modelBase(spec.env.TOKENS_URL),
+    spec.authSecret,
+    {},
+    runtime
+      ? { runtime: modelBase(runtime), localPort: spec.localRuntimePort }
+      : undefined,
+  );
+  const rt = "http://127.0.0.1:8083/rt";
+  const network = spec.internetOff ? "none" : "public";
   const env = {
     ...spec.env,
     TOKENS_URL: localModel,
     PIC_TOKENS_URL: localModel,
   };
+  if (runtime) {
+    env.RT_URL = rt;
+    env.AGENCY_RUNTIME_URL = rt;
+    env.PIC_URL = rt;
+  }
   const active = new Set<Socket>();
   const dir = await mkdtemp("/private/tmp/aex-vz-");
   const portal = portalServer(dir);
@@ -231,6 +236,7 @@ async function bootApple(
         spec.bundleHostDir,
         ...shares,
         digest,
+        network,
       ],
       {
         cwd: dir,
@@ -247,9 +253,9 @@ async function bootApple(
       error = (error + chunk.toString()).slice(-1024);
     });
     stopped = new Promise((resolve) => child.once("close", () => resolve()));
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 750; i++) {
       if (child.exitCode !== null || child.signalCode || !child.pid) break;
-      await sleep(100);
+      await sleep(20);
       if (
         await shell("true").then(
           () => true,
@@ -257,7 +263,7 @@ async function bootApple(
         )
       ) {
         console.log(
-          "Apple Virtualization ready (Rosetta, no network adapter).",
+          "Apple Virtualization ready (Rosetta, network " + network + ").",
         );
         return {
           shell,

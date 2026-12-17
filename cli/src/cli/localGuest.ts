@@ -1,7 +1,9 @@
 // Choose an architecture only for the opt-in Apple silicon installation.
 // Microsandbox 0.8.2 needs a platform digest when a multi-platform index is pinned.
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
@@ -11,13 +13,26 @@ import type { RunLocalAgentOptions } from "./run";
 type Host = { platform: string; arch: string; home?: string; kernel?: string };
 type Guest = "default" | "arm64" | "amd64";
 
+/** The packaged installer enables automatic selection only after setup succeeds. */
+export function appleHome() {
+  return join(homedir(), ".local", "share", "aex-vz");
+}
+
 /** Read only host configuration when choosing the backend. */
 function currentHost(): Host {
+  const home =
+    process.env.AEX_VZ_HOME ??
+    (process.platform === "darwin" &&
+    process.arch === "arm64" &&
+    existsSync(join(appleHome(), "installed"))
+      ? appleHome()
+      : undefined);
   return {
     platform: process.platform,
     arch: process.arch,
-    home: process.env.AEX_VZ_HOME,
-    kernel: process.env.AEX_VZ_KERNEL,
+    home,
+    kernel:
+      process.env.AEX_VZ_KERNEL ?? (home ? join(home, "vmlinux") : undefined),
   };
 }
 
@@ -39,7 +54,7 @@ export function localGuest(
     !isAbsolute(host.kernel)
   )
     throw new Error(
-      "Set absolute AEX_VZ_HOME and AEX_VZ_KERNEL paths. See cli/prototype/vz.",
+      "Run aex apple-vm install. Use absolute paths for overrides.",
     );
   return forced || target === "linux/amd64-glibc" ? "amd64" : "arm64";
 }
@@ -65,7 +80,7 @@ export function platformImage(
 ) {
   if (createHash("sha256").update(raw).digest("hex") !== digest)
     throw new Error(
-      "Prepared OCI index digest mismatch. Run prepare.sh again.",
+      "Prepared OCI index digest mismatch. Run aex apple-vm install.",
     );
   const index = indexSchema.parse(JSON.parse(raw.toString("utf8")));
   const matches = index.manifests.filter(
@@ -91,7 +106,7 @@ async function preparedImage(
   if (!match?.[1] || !match[2] || ref.startsWith("local://")) {
     if (arch === "arm64") return { image: ref };
     throw new Error(
-      "Apple VM needs a prepared multi-platform image pinned by index digest. See cli/prototype/vz/prepare.sh.",
+      "Apple VM needs a prepared multi-platform image pinned by index digest. Run aex apple-vm install.",
     );
   }
   const seed = join(home, "images", match[2]);
@@ -104,7 +119,7 @@ async function preparedImage(
   if (!raw) {
     if (arch === "arm64") return { image: ref };
     throw new Error(
-      "No prepared Apple VM disk for this image. Run cli/prototype/vz/prepare.sh first.",
+      "No prepared Apple VM disk for this image. Run aex apple-vm install.",
     );
   }
   const image = platformImage(raw, match[2], match[1], arch);

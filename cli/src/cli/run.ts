@@ -538,8 +538,6 @@ async function runLocalAgentWithIO(
   io: PromptIO,
 ): Promise<void> {
   const spinner = createSpinner();
-  if (opts.appleVz && !opts.apiUrl?.trim())
-    throw new Error("--apple-vz needs an explicit --api-url for model access.");
   const projectMounts = await resolveProjectMounts(opts);
   const exported = await readExportForRun(opts);
   if (exported) await refuseSavedSession(exported.sessionId, opts.aexHome);
@@ -632,7 +630,7 @@ async function runLocalAgentWithIO(
       const pic = await openRunPic({
         mode,
         selected,
-        runOpts,
+        runOpts: launch,
         platformUrl,
         lifecycleClient,
         connectorsPromise,
@@ -898,7 +896,7 @@ async function openRunPic(input: {
         remote,
         staged,
         io,
-        input.exported || !!hybrid,
+        input.exported || !!runOpts.appleVz || !!hybrid,
         hybrid?.provides,
       );
       await upstream;
@@ -1099,9 +1097,11 @@ async function startPlatformSession(
     // files. Fail closed.
     await releaseRuntimeSession(lifecycleClient, session.chatSessionId);
     throw new Error(
-      agency
-        ? "Hybrid PIC requires an Agency session with local files only. Upgrade the platform."
-        : `${platformUrl} cannot run an exported chat without its files scope; upgrade the platform, or use --api-url`,
+      opts.appleVz
+        ? "Apple VM requires an Agency session with local files only. Upgrade the platform or use --api-url."
+        : agency
+          ? "Hybrid PIC requires an Agency session with local files only. Upgrade the platform."
+          : `${platformUrl} cannot run an exported chat without its files scope; upgrade the platform, or use --api-url`,
     );
   }
   const stopKeepalive = startRuntimeKeepalive(
@@ -1353,7 +1353,7 @@ async function checkGuestTarget(
         ? system
         : "an unknown OS or CPU";
     throw new Error(
-      `${requirement} The sandbox reported ${found}. Local microsandbox cannot emulate x86-64. Run this agent on an x86-64 machine.`,
+      `${requirement} The sandbox reported ${found}. Use aex apple-vm install on Apple silicon or run this agent on an x86-64 machine.`,
     );
   }
   const version = /^glibc (\d+)\.(\d+)(?:\.\d+)?$/.exec(libc ?? "");
