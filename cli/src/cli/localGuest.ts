@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
+import { runtimeDirectory } from "./appleRuntime";
 import { resolveConfiguredImage } from "./config";
 import type { RunLocalAgentOptions } from "./run";
 
@@ -31,8 +32,7 @@ function currentHost(): Host {
     platform: process.platform,
     arch: process.arch,
     home,
-    kernel:
-      process.env.AEX_VZ_KERNEL ?? (home ? join(home, "vmlinux") : undefined),
+    kernel: process.env.AEX_VZ_KERNEL,
   };
 }
 
@@ -49,9 +49,8 @@ export function localGuest(
   if (!forced && !host.home) return "default";
   if (
     !host.home ||
-    !host.kernel ||
     !isAbsolute(host.home) ||
-    !isAbsolute(host.kernel)
+    (host.kernel !== undefined && !isAbsolute(host.kernel))
   )
     throw new Error(
       "Run aex apple-vm install. Use absolute paths for overrides.",
@@ -95,11 +94,12 @@ export function platformImage(
 /** Read the pinned image chosen by the host, respecting normal CLI and config precedence. */
 async function preparedImage(
   opts: RunLocalAgentOptions,
-  home: string,
+  root: string,
   arch: "arm64" | "amd64",
 ) {
   const configured =
     opts.image ?? (await (opts.imageResolver ?? resolveConfiguredImage)());
+  const home = runtimeDirectory(root, configured);
   const ref =
     configured ?? (await readFile(join(home, "image"), "utf8")).trim();
   const match = /^(.+)@sha256:([0-9a-f]{64})$/u.exec(ref);
@@ -123,7 +123,7 @@ async function preparedImage(
     );
   }
   const image = platformImage(raw, match[2], match[1], arch);
-  return { image, disk: `${seed}.ext4` };
+  return { home, image, disk: `${seed}.ext4` };
 }
 
 /** Select once, before creating a session. Never retry a refused policy on a different backend. */
@@ -135,13 +135,22 @@ export async function localGuestOptions(
   if (opts.sandboxFactory) return opts;
   const { home, kernel } = host;
   const guest = localGuest(manifest.env.target, !!opts.appleVz, host);
-  if (guest === "default" || !home || !kernel) return opts;
+  if (guest === "default" || !home) return opts;
   if (guest === "amd64") {
     const { checkApplePolicy, appleOptions } = await import("./appleVz");
     checkApplePolicy(opts, manifest);
-    const { image, disk } = await preparedImage(opts, home, guest);
-    if (!disk) throw new Error("Missing prepared Apple VM disk.");
-    return appleOptions({ ...opts, image }, home, kernel, disk);
+    const {
+      image,
+      disk,
+      home: runtime,
+    } = await preparedImage(opts, home, guest);
+    if (!disk || !runtime) throw new Error("Missing prepared Apple VM disk.");
+    return appleOptions(
+      { ...opts, image },
+      runtime,
+      kernel ?? join(runtime, "vmlinux"),
+      disk,
+    );
   }
   const { image } = await preparedImage(opts, home, guest);
   return { ...opts, image };

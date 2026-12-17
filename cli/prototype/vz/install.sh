@@ -1,10 +1,9 @@
 #!/bin/bash
-# Run inside a private staging directory on the destination APFS volume.
+# Prepare only the private staging directory. The CLI commits it after success.
 set -euo pipefail
 umask 077
-home=$1
-image=$2
-kernel=$3
+image=$1
+kernel=$2
 if [[ -n "$kernel" ]]; then
   cp "$kernel" vmlinux
 else
@@ -23,9 +22,3 @@ fi
 chmod 700 aex-vz
 codesign --verify --strict aex-vz
 bash prepare.sh "$image"
-# Publish the opt-in marker last. Failed builds leave the old installation intact.
-mkdir -p "$home/images"
-for item in images/* vmlinux aex-vz image; do
-  mv -f "$item" "$home/$item"
-done
-touch "$home/installed"

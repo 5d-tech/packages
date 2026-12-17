@@ -2,7 +2,12 @@
 # Verify the signed helper rejects changed bytes and only reaps abandoned clones.
 set -euo pipefail
 umask 077
-helper="$AEX_VZ_HOME/aex-vz"
+runtime=$AEX_VZ_HOME
+if [[ -s "$runtime/installed" ]]; then
+  directory=$(jq -er '.[0].directory | select(test("^runtime-[A-Za-z0-9]{6}$"))' "$runtime/installed")
+  runtime="$runtime/$directory"
+fi
+helper="$runtime/aex-vz"
 work=$(mktemp -d "$AEX_VZ_HOME/check.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"

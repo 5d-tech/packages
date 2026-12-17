@@ -43,6 +43,13 @@ For a custom location set `AEX_VZ_HOME` to an absolute directory for install
 and run. `AEX_VZ_KERNEL` overrides the installed kernel at run time. Rerun
 the installer to upgrade an old prototype installation.
 
+The installer stages each helper, kernel, disk and receipt in a separate
+private directory. It activates the complete set by replacing the `installed`
+file in one rename. Concurrent installers serialize this step. Runs read
+that file once and keep using the selected directory during upgrades.
+The original flat layout still works. Older directories remain on disk so
+that a run can finish starting after another install.
+
 Use the digest of a trusted multi-platform `agrt` release. Preparation fetches
 the OCI index and checks its SHA-256 digest. It exports the AMD64 image by
 digest and uses a network-isolated ARM64 Debian builder pinned by digest
@@ -64,7 +71,7 @@ in that order, rebuild the CLI and prepare the disk again. Rebuild the
 signed helper after changing `vm.swift`.
 
 The CLI checks `--image`, then `AEX_IMAGE`, then the saved image setting.
-With no override, it uses the last prepared index in `$AEX_VZ_HOME/image`.
+With no override, it uses the last activated runtime’s pinned index.
 Both runtimes use the same index. The CLI verifies the saved index before
 selecting the Linux image for each CPU. This also lets microsandbox 0.8.2
 check the ARM64 digest directly. Use a prepared index digest to switch
