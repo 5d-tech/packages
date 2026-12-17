@@ -74,6 +74,14 @@ test("a real folder is skipped and named", async () => {
   expect((await lstat(dests()[1])).isSymbolicLink()).toBe(false);
 });
 
+test("a source without SKILL.md is an error and links nothing", async () => {
+  await rm(join(kit, ".agents/skills/build-agent/SKILL.md"));
+  await expect(installSkills({ home, env: { AEX_HOME: kit } })).rejects.toThrow(
+    "The build-agent skill is missing",
+  );
+  expect(await lstat(join(home, ".claude")).catch(() => null)).toBeNull();
+});
+
 test("--dry-run reports and changes nothing", async () => {
   const report = await installSkills({
     home,
