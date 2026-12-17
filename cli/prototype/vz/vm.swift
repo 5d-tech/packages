@@ -1,7 +1,31 @@
-// One Apple Virtualization VM per run. The guest has no virtual network card.
+// One Apple Virtualization VM per run. Only public runs have a NIC.
 import CryptoKit
 import Foundation
 import Virtualization
+
+/// Connect to a private datagram socket owned by the microsandbox network engine.
+@_silgen_name("aex_network") func startNetwork() -> Int32
+
+/// Keep results in disk order even when the read workers finish out of order.
+final class Blocks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [SHA256.Digest?]
+    /// Reserve one result for each allocated block.
+    init(_ count: Int) { values = Array(repeating: nil, count: count) }
+    /// Publish one completed block.
+    func put(_ index: Int, _ digest: SHA256.Digest) {
+        lock.lock()
+        defer { lock.unlock() }
+        values[index] = digest
+    }
+    /// Called after all workers have finished. A short read invalidates the disk.
+    func combine(into hash: inout SHA256) throws {
+        for value in values {
+            guard let value else { throw Failure("Cannot hash disk") }
+            hash.update(data: Data(value))
+        }
+    }
+}
 
 /// Hash the logical length and each allocated range, including its position.
 /// APFS clones preserve sparse ranges. Never read gigabytes of empty space.
@@ -14,7 +38,8 @@ func diskDigest(_ path: String) throws -> String {
     var hash = SHA256()
     withUnsafeBytes(of: size.bigEndian) { hash.update(bufferPointer: $0) }
     var offset: off_t = 0
-    var buffer = [UInt8](repeating: 0, count: 1024 * 1024)
+    let blockSize = 4 * 1024 * 1024
+    var ranges = [(off_t, Int)]()
     while offset < size {
         let start = lseek(fd, offset, SEEK_DATA)
         if start == -1 && errno == ENXIO { break }
@@ -25,12 +50,26 @@ func diskDigest(_ path: String) throws -> String {
         withUnsafeBytes(of: end.bigEndian) { hash.update(bufferPointer: $0) }
         offset = start
         while offset < end {
-            let count = pread(fd, &buffer, min(buffer.count, Int(end - offset)), offset)
-            guard count > 0 else { throw Failure("Cannot hash disk") }
-            buffer.withUnsafeBytes { hash.update(bufferPointer: UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+            let count = min(blockSize, Int(end - offset))
+            ranges.append((offset, count))
             offset += off_t(count)
         }
     }
+    let jobs = ranges
+    let blocks = Blocks(jobs.count)
+    let workers = min(4, jobs.count)
+    DispatchQueue.concurrentPerform(iterations: workers) { worker in
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: blockSize, alignment: 4096)
+        defer { buffer.deallocate() }
+        for index in stride(from: worker, to: jobs.count, by: workers) {
+            let (position, count) = jobs[index]
+            guard pread(fd, buffer, count, position) == count else { return }
+            var block = SHA256()
+            block.update(bufferPointer: UnsafeRawBufferPointer(start: buffer, count: count))
+            blocks.put(index, block.finalize())
+        }
+    }
+    try blocks.combine(into: &hash)
     return hash.finalize().map { String(format: "%02x", $0) }.joined()
 }
 
@@ -60,7 +99,7 @@ func privateDisk(_ seed: String, digest: String) throws -> String {
     }
     do {
         guard try diskDigest(path) == digest else {
-            throw Failure("Prepared disk digest mismatch. Run prepare.sh again.")
+            throw Failure("Prepared disk digest mismatch. Run aex apple-vm install again.")
         }
         return path
     } catch {
@@ -78,7 +117,7 @@ func machine(_ args: [String], disk: String) throws -> VZVirtualMachine {
     config.cpuCount = Int(args[3]) ?? 0
     config.memorySize = (UInt64(args[4]) ?? 0) * 1024 * 1024
     let loader = VZLinuxBootLoader(kernelURL: URL(fileURLWithPath: args[1]))
-    loader.commandLine = "console=hvc0 root=/dev/vda rootfstype=ext4 rw rootwait init=/init quiet panic=1"
+    loader.commandLine = "console=hvc0 root=/dev/vda rootfstype=ext4 rw rootwait init=/init quiet panic=1 aex_epoch=\(Int(Date().timeIntervalSince1970))"
     config.bootLoader = loader
     config.storageDevices = [VZVirtioBlockDeviceConfiguration(attachment:
         try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: disk), readOnly: false))]
@@ -87,7 +126,16 @@ func machine(_ args: [String], disk: String) throws -> VZVirtualMachine {
                                                            fileHandleForWriting: .standardError)
     config.serialPorts = [console]
     config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
-    config.networkDevices = []
+    if args[9] == "public" {
+        let fd = startNetwork()
+        guard fd >= 0 else { throw Failure("Cannot attach filtered network") }
+        let nic = VZVirtioNetworkDeviceConfiguration()
+        nic.macAddress = VZMACAddress(string: "02:6d:73:00:00:02")!
+        nic.attachment = VZFileHandleNetworkDeviceAttachment(
+            fileHandle: FileHandle(fileDescriptor: fd, closeOnDealloc: true))
+        config.networkDevices = [nic]
+        loader.commandLine += " aex_public=1"
+    }
     config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
     let translator = VZVirtioFileSystemDeviceConfiguration(tag: "rosetta")
     translator.share = try VZLinuxRosettaDirectoryShare()
@@ -225,7 +273,7 @@ final class Lifecycle: NSObject, VZVirtualMachineDelegate {
     func virtualMachine(_ virtualMachine: VZVirtualMachine, didStopWithError error: Error) {
         fatal(error)
     }
-    /// Publish control and Portal, and attach the only outgoing route.
+    /// Publish control and Portal, and attach the credential broker.
     func start(_ vm: VZVirtualMachine) throws {
         guard let device = vm.socketDevices.first as? VZVirtioSocketDevice else {
             throw Failure("No virtio socket device")
@@ -247,7 +295,7 @@ if args.count == 3 && args[1] == "--disk-digest" {
     do { print(try diskDigest(args[2])) } catch { fatal(error) }
     exit(0)
 }
-guard args.count == 9 else { exit(2) }
+guard args.count == 10, ["none", "public"].contains(args[9]) else { exit(2) }
 signal(SIGPIPE, SIG_IGN)
 let lifecycle = Lifecycle()
 let vm: VZVirtualMachine

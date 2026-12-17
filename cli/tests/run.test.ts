@@ -1800,7 +1800,12 @@ const ownedConnectors: ConnectorRef[] = [
  */
 async function mintForInternet(
   network: string,
-  flags: { internet?: boolean; grants?: string; configure?: boolean },
+  flags: {
+    internet?: boolean;
+    grants?: string;
+    configure?: boolean;
+    appleVz?: boolean;
+  },
   platformUrl = "https://app.example",
   localFilesOnly = false,
 ): Promise<{
@@ -1891,6 +1896,27 @@ async function mintForInternet(
   if (!spec) throw new Error("the run booted no sandbox");
   return { request, asked, spec };
 }
+
+test("Apple VM requires local files and preserves the internet decision", async () => {
+  const platform = "https://app.agency";
+  for (const network of ["none", "*"]) {
+    const run = await mintForInternet(
+      network,
+      { appleVz: true },
+      platform,
+      true,
+    );
+    expect(run.request.localFilesOnly).toBe(true);
+    expect(run.spec.internetOff?.allowedUrls).toEqual(
+      network === "none"
+        ? [platform + "/api/tokens/v1", platform + "/api/v1/rt"]
+        : undefined,
+    );
+    await expect(
+      mintForInternet(network, { appleVz: true }, platform, false),
+    ).rejects.toThrow("local files only");
+  }
+});
 
 test("Agency permits signed file transfers without opening the internet or forwarding its bearer to storage", async () => {
   const platform = "https://app.agency";

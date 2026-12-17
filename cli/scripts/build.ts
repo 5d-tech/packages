@@ -16,6 +16,8 @@
 import { chmod, copyFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import { appleAssets } from "../src/cli/appleAssets";
+
 const cliDir = join(import.meta.dir, "..");
 const outfile = join(cliDir, "dist", "aex.mjs");
 
@@ -28,6 +30,18 @@ const result = await Bun.build({
   banner: "#!/usr/bin/env node",
   external: ["microsandbox"],
   plugins: [
+    {
+      name: "apple-vm-setup",
+      setup(build) {
+        build.onLoad({ filter: /appleAssets\.ts$/ }, async () => ({
+          contents:
+            "export async function appleAssets(){return " +
+            JSON.stringify(await appleAssets()) +
+            "}",
+          loader: "js",
+        }));
+      },
+    },
     {
       name: "stub-react-devtools-core",
       setup(build) {

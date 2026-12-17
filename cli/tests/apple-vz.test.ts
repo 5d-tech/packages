@@ -7,14 +7,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
+import { activateAppleRuntime } from "../src/cli/appleInstall";
 import { inferenceRoute, modelBase, modelBroker } from "../src/cli/appleModel";
+import { runtimeDirectory } from "../src/cli/appleRuntime";
 import { appleShares, bootShim, checkApplePolicy } from "../src/cli/appleVz";
 import {
   localGuest,
   localGuestOptions,
   platformImage,
 } from "../src/cli/localGuest";
-import { buildGuestEnv, modelApiSecret } from "../src/cli/run";
+import {
+  buildGuestEnv,
+  modelApiSecret,
+  platformRuntimeSecret,
+} from "../src/cli/run";
 
 const base = "https://provider.example/v1";
 const env = buildGuestEnv({ apiUrl: base, hasAuthSecret: true });
@@ -56,7 +62,7 @@ test("only an opted-in Apple silicon host can select translation", () => {
     "default",
   );
   for (const host of [
-    { ...mac, kernel: undefined },
+    { ...mac, kernel: "" },
     { ...mac, home: "relative" },
     { ...mac, kernel: "relative" },
   ])
@@ -69,10 +75,8 @@ test("only an opted-in Apple silicon host can select translation", () => {
 test("unsupported Apple requests fail before a session starts", () => {
   checkApplePolicy(options, manifest);
   for (const override of [
-    { internet: true },
     { pull: true },
     { apiUrl: " " },
-    { runtimeProfile: "profile" },
     { mounts: ["project"] },
     { workspace: "." },
     { fromExport: "chat.zip" },
@@ -80,9 +84,10 @@ test("unsupported Apple requests fail before a session starts", () => {
     expect(() =>
       checkApplePolicy({ ...options, ...override }, manifest),
     ).toThrow();
-  expect(() =>
-    checkApplePolicy(options, { ...manifest, network: "*" }),
-  ).toThrow("network");
+  checkApplePolicy(
+    { bundleOrDir: "agent.axe", runtimeProfile: "profile", internet: true },
+    { ...manifest, network: "*" },
+  );
   expect(() =>
     checkApplePolicy(options, {
       ...manifest,
@@ -107,6 +112,123 @@ function fixtureIndex(manifests: (typeof arm)[]) {
   const digest = createHash("sha256").update(raw).digest("hex");
   return { raw, digest, ref: `${repo}@sha256:${digest}` };
 }
+
+/** Stage the same files as prepare.sh with small stand-ins for the helper, kernel and disk. */
+async function stageRuntime(
+  home: string,
+  version: string,
+  index = fixtureIndex([arm, amd]),
+) {
+  const stage = await mkdtemp(join(home, "install-"));
+  const seed = join(stage, "images", index.digest);
+  await mkdir(join(stage, "images"));
+  await writeFile(join(stage, "image"), index.ref);
+  await writeFile(`${seed}.json`, index.raw);
+  await writeFile(
+    `${seed}.receipt.json`,
+    JSON.stringify({
+      image: `${repo}@${amd.digest}`,
+      shim: bootShim,
+      disk: "c".repeat(64),
+    }),
+  );
+  for (const path of [
+    join(stage, "aex-vz"),
+    join(stage, "vmlinux"),
+    `${seed}.ext4`,
+  ])
+    await writeFile(path, version);
+  return { stage, ...index };
+}
+
+/** An active or already selected runtime must have a complete matching set. */
+async function expectRuntime(dir: string, digest: string, version: string) {
+  for (const name of ["aex-vz", "vmlinux", `images/${digest}.ext4`])
+    expect(await readFile(join(dir, name), "utf8")).toBe(version);
+}
+
+test.skipIf(process.platform === "win32")(
+  "failed Apple installs leave the active generation intact, including a first install and a legacy upgrade",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "aex-activate-"));
+    const marker = join(home, "installed");
+    try {
+      for (const previous of [undefined, "", "active"]) {
+        if (previous === "") await writeFile(marker, "");
+        if (previous === "active") {
+          const good = await stageRuntime(home, "good");
+          activateAppleRuntime(home, good.stage, good.ref);
+        }
+        const before = await readFile(marker, "utf8").catch(() => undefined);
+        const selected = runtimeDirectory(home);
+        for (const fault of ["missing kernel", "marker collision"]) {
+          const bad = await stageRuntime(home, "bad");
+          if (fault === "missing kernel") await rm(join(bad.stage, "vmlinux"));
+          // Fail the exclusive marker write after all four moves into the new directory.
+          else await writeFile(join(bad.stage, "installed"), "occupied");
+          expect(() =>
+            activateAppleRuntime(home, bad.stage, bad.ref),
+          ).toThrow();
+          expect(await readFile(marker, "utf8").catch(() => undefined)).toBe(
+            before,
+          );
+          expect(runtimeDirectory(home)).toBe(selected);
+          if (previous === "active")
+            await expectRuntime(selected, bad.digest, "good");
+        }
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "Apple upgrades pin in-flight runs and preserve other prepared image selections",
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), "aex-versions-"));
+    try {
+      const first = await stageRuntime(home, "first");
+      activateAppleRuntime(home, first.stage, first.ref);
+      const pinned = runtimeDirectory(home);
+      const replacement = await stageRuntime(home, "replacement");
+      activateAppleRuntime(home, replacement.stage, replacement.ref);
+      expect(runtimeDirectory(home)).not.toBe(pinned);
+      const other = await stageRuntime(home, "other", fixtureIndex([amd, arm]));
+      activateAppleRuntime(home, other.stage, other.ref);
+      await expectRuntime(pinned, first.digest, "first");
+      await expectRuntime(
+        runtimeDirectory(home, first.ref),
+        first.digest,
+        "replacement",
+      );
+      await expectRuntime(runtimeDirectory(home), other.digest, "other");
+      const host = { ...mac, home, kernel: undefined };
+      for (const image of [undefined, first.ref, other.ref]) {
+        const opts = { ...options, image, imageResolver: async () => null };
+        const launch = await localGuestOptions(opts, manifest, host);
+        expect(launch.sandboxFactory).toBeDefined();
+        const native = await localGuestOptions(
+          opts,
+          { ...manifest, env: { requires: [] } },
+          host,
+        );
+        expect(native.image).toBe(`${repo}@${arm.digest}`);
+      }
+      const bad = join(home, "installed");
+      for (const body of [
+        "[",
+        "[]",
+        JSON.stringify([{ directory: "../other", digest: first.digest }]),
+      ]) {
+        await writeFile(bad, body);
+        expect(() => runtimeDirectory(home)).toThrow();
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  },
+);
 
 test("the pinned index must authenticate one unambiguous Linux member", () => {
   for (const entry of [arm, amd]) {
@@ -188,21 +310,28 @@ test("both backends use one prepared release and respect the caller's image sele
         host,
       ),
     ).rejects.toThrow("No prepared");
-    await expect(
-      localGuestOptions({ ...opts, internet: true }, manifest, host),
-    ).rejects.toThrow("isolated");
+    const online = await localGuestOptions(
+      { ...opts, internet: true },
+      manifest,
+      host,
+    );
+    expect(online.appleVz).toBe(true);
+    expect(online.sandboxFactory).toBeDefined();
   } finally {
     await rm(home, { recursive: true, force: true });
   }
 });
 
-test("Apple shares expose only session state and files, without a network adapter", () => {
-  expect(appleShares(spec)).toEqual(["/session/state", "/session/files"]);
+test("Apple shares expose only session state and files, in either network mode", () => {
+  for (const internetOff of [undefined, spec.internetOff])
+    expect(appleShares({ ...spec, internetOff })).toEqual([
+      "/session/state",
+      "/session/files",
+    ]);
   for (const diff of [
     { mounts: [] },
     { mounts: [...mounts].reverse() },
     { mounts: [...mounts, { hostPath: "/x", guestPath: "/project" }] },
-    { internetOff: undefined },
     { internetOff: { allowedUrls: [] } },
     { internetOff: { allowedUrls: [base, base] } },
     { internetOff: { allowedUrls: ["https://other.example"] } },
@@ -371,5 +500,133 @@ test("model limits reject excess work and recover after a stalled request", asyn
     finish.resolve();
     broker.close();
     provider.stop(true);
+  }
+});
+
+test("a local PIC requires both exact host endpoints and an authorized port", () => {
+  const origin = "http://host.microsandbox.internal:8000";
+  const runtime = new URL(origin + "/rt");
+  const tokens = new URL(origin + "/tokens");
+  const secret = platformRuntimeSecret(tokens.href, runtime.href, "test");
+  for (const [models, rt, port] of [
+    [tokens, runtime, 8001],
+    [tokens, runtime, undefined],
+    [tokens, new URL("/other", runtime), 8000],
+    [new URL("/other", tokens), runtime, 8000],
+    [new URL(base), runtime, 8000],
+    [new URL(base), new URL("https://other.example/rt"), undefined],
+  ] as const) {
+    expect(() =>
+      modelBroker(models, secret, {}, { runtime: rt, localPort: port }),
+    ).toThrow();
+  }
+  const pic = { runtime, localPort: 8000 };
+  for (const auth of [undefined, { ...secret, allowedHosts: [] }])
+    expect(() => modelBroker(tokens, auth, {}, pic)).toThrow("credential");
+  const remote = modelApiSecret(base, "secret");
+  expect(() =>
+    modelBroker(
+      new URL(base),
+      remote,
+      {},
+      { runtime: new URL("https://other.example/rt") },
+    ),
+  ).toThrow("credential");
+});
+
+test("PIC accepts only the authenticated protocol routes, methods and headers", async () => {
+  const paths: string[] = [];
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      paths.push(
+        [
+          req.method,
+          new URL(req.url).pathname,
+          req.headers.get("authorization"),
+          req.headers.get("mcp-name"),
+          req.headers.get("cookie"),
+        ].join("|"),
+      );
+      return Response.json({});
+    },
+  });
+  const origin = "http://host.microsandbox.internal:" + upstream.port;
+  const runtime = new URL(origin + "/rt");
+  const tokens = new URL(origin + "/tokens");
+  const secret = platformRuntimeSecret(tokens.href, runtime.href, "test");
+  const broker = modelBroker(
+    tokens,
+    secret,
+    {},
+    { runtime, localPort: upstream.port },
+  );
+  try {
+    broker.listen(0, "127.0.0.1");
+    await once(broker, "listening");
+    const { port } = z.object({ port: z.number() }).parse(broker.address());
+    const local = "http://127.0.0.1:" + port;
+    const auth = {
+      authorization: "Bearer " + secret.placeholder,
+      "mcp-name": "info",
+      cookie: "guest=secret",
+    };
+    const expected: string[] = [];
+    for (const path of [
+      "/rt/mcp",
+      "/v1/models",
+      "/v1/chat/completions",
+      "/v1/images/generations",
+      "/v1/images/edits",
+      "/v1/audio/speech",
+      "/v1/systemone",
+    ]) {
+      const method = path === "/v1/models" ? "GET" : "POST";
+      const response = await fetch(local + path, { method, headers: auth });
+      expect(response.status).toBe(200);
+      const rt = path === "/rt/mcp";
+      expected.push(
+        [
+          method,
+          rt ? path : path.replace("/v1", "/tokens"),
+          "Bearer test",
+          rt ? "info" : "",
+          "",
+        ].join("|"),
+      );
+      for (const change of [
+        { method: "DELETE" },
+        { headers: new Headers() },
+        { headers: { authorization: "Bearer other" } },
+      ])
+        expect(
+          (await fetch(local + path, { method, headers: auth, ...change }))
+            .status,
+        ).toBe(403);
+    }
+    for (const path of [
+      "/rt/mcp?next=1",
+      "/rt/mcp/",
+      "/rt/%6dcp",
+      "/v1/responses",
+      "/v1/models",
+      "/other",
+    ])
+      expect(
+        (await fetch(local + path, { method: "POST", headers: auth })).status,
+      ).toBe(403);
+    expect(
+      (
+        await fetch(local + "/rt/mcp", {
+          method: "POST",
+          headers: { ...auth, origin: "https://other.example" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(paths).toEqual(expected);
+  } finally {
+    broker.close();
+    upstream.stop(true);
   }
 });

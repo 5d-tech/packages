@@ -22,7 +22,7 @@ import type { RunLocalAgentOptions } from "./run";
 // This optional in-memory conversion needs room for the input, files and new archive.
 const copyLimit = 64 * 1024 * 1024;
 
-/** Restrict the offer to simple Bun releases that cannot use the isolated Apple VM. */
+/** Restrict the offer to simple Bun releases with a possible native fast path. */
 function candidate(opts: RunLocalAgentOptions, { manifest }: StagedBundle) {
   return (
     opts.tui &&
@@ -105,16 +105,18 @@ export async function offerPortableCopy(
       return;
   }
   io.warn(
-    "This release requires AMD64 and internet. The Apple VM has no network adapter.",
+    "The published AMD64 release runs with Rosetta and filtered internet access.",
   );
   io.warn(
     "A local copy removes env.target and uses separate sessions and grants.",
   );
   io.warn("Native dependencies may fail on ARM64.");
-  const selected = await io.pick("Run a local copy in microsandbox?", [
+  const selected = await io.pick("Which version should run?", [
+    { value: "original", label: "Run the published release with Rosetta" },
     { value: "stop", label: "Stop" },
     { value: "copy", label: "Run a local ARM64 copy with internet" },
   ]);
+  if (selected === "original") return;
   if (selected !== "copy")
     throw new Error("Run cancelled. The published bundle is unchanged.");
   const bytes = await repack(bundle);

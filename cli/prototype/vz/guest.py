@@ -1,4 +1,4 @@
-"""Bridge aex control, Portal and one model endpoint. The VM has only loopback."""
+"""Bridge aex control, Portal and host-authorized services over vsock."""
 import json
 import os
 import socket
@@ -32,6 +32,10 @@ def bridge(client, server):
 def command(client):
     """Run a host command with the supplied guest environment. No provider keys cross this channel."""
     request = json.loads(client.makefile("rb").readline(131072))
+    if request["command"] == "true":
+        # Receiving this request already proves translated Python is ready.
+        client.sendall(b'{"code":0,"out":"","err":""}\n')
+        return
     result = subprocess.run(
         request["command"], shell=True, env={**os.environ, **request["env"]},
         stdin=subprocess.DEVNULL, capture_output=True, timeout=30,

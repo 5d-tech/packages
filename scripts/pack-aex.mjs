@@ -24,6 +24,19 @@ try {
   mkdirSync(stage);
   execFileSync("bun", ["run", "build"], { cwd: source, stdio: "inherit" });
   cpSync(join(source, "dist"), join(stage, "dist"), { recursive: true });
+  // CI transfers the signed helper from the Mac job. Local Mac packs build it in place.
+  if (process.env.AEX_PACK_HELPER) {
+    copyFileSync(process.env.AEX_PACK_HELPER, join(stage, "dist/aex-vz"));
+  } else if (process.platform === "darwin" && process.arch === "arm64") {
+    const home = join(work, "apple");
+    for (const script of ["build.sh", "check-disk.sh"]) {
+      execFileSync("/bin/bash", [join(source, "prototype/vz", script)], {
+        env: { ...process.env, AEX_VZ_HOME: home },
+        stdio: "inherit",
+      });
+    }
+    copyFileSync(join(home, "aex-vz"), join(stage, "dist/aex-vz"));
+  }
   const manifest = {
     name: pkg.name,
     version: pkg.version,
