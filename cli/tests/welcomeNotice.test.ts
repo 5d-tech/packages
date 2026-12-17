@@ -96,9 +96,13 @@ describe("fetchWelcomeNotice", () => {
     });
     expect(seenBearer).toStartWith("Bearer ");
     expect(lines).toEqual([
-      "welcome to Agency! we've gifted you $10 of credit. use it to",
-      "build or test agents here (aex init, aex run) or to try agents",
-      "at https://app.agency.",
+      "welcome to Agency! we've gifted you $10 of credits.",
+      "you can use them to:",
+      "",
+      "  build agents     aex init",
+      "  run agents       aex run",
+      "  explore agents   https://app.agency",
+      "",
     ]);
   });
 
@@ -111,7 +115,7 @@ describe("fetchWelcomeNotice", () => {
       platformUrl: platform,
       stream: noColor,
     });
-    expect(lines?.[0]).toContain("gifted you $12.50 of credit");
+    expect(lines?.[0]).toContain("gifted you $12.50 of credits.");
   });
 
   test("shows nothing once some credit is spent", async () => {
@@ -205,9 +209,18 @@ describe("fetchWelcomeNotice", () => {
       stream: { isTTY: false },
     });
     expect(lines).toEqual([
-      "\x1b[1mwelcome to Agency!\x1b[22m we've gifted you \x1b[32m\x1b[1m$10\x1b[22m\x1b[39m of credit. use it to",
-      "build or test agents here (\x1b[36maex init\x1b[39m, \x1b[36maex run\x1b[39m) or to try agents",
-      "at \x1b[36mhttps://app.agency\x1b[39m.",
+      "\x1b[1mwelcome to Agency!\x1b[22m we've gifted you \x1b[38;5;202m\x1b[1m$10\x1b[22m\x1b[39m of credits.",
+      "you can use them to:",
+      "",
+      "  \x1b[2mbuild agents\x1b[22m     \x1b[1maex init\x1b[22m",
+      "  \x1b[2mrun agents\x1b[22m       \x1b[1maex run\x1b[22m",
+      "  \x1b[2mexplore agents\x1b[22m   \x1b[1mhttps://app.agency\x1b[22m",
+      "",
     ]);
+    // One accent only: orange on the amount, no other foreground color.
+    const esc = String.fromCharCode(27);
+    const foreground = new RegExp(`${esc}\\[(3[0-8]|38;[0-9;]+|9[0-7])m`, "g");
+    const colors = (lines ?? []).join("\n").match(foreground);
+    expect(colors).toEqual(["\x1b[38;5;202m"]);
   });
 });

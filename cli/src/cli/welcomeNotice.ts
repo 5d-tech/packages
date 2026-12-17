@@ -34,14 +34,23 @@ export function formatWelcomeNotice(
     return undefined;
   }
   if (!(granted > 0) || granted !== remaining) return undefined;
-  const amount = style.green(style.bold(formatUsd(granted), stream), stream);
-  const init = style.cyan("aex init", stream);
-  const run = style.cyan("aex run", stream);
-  const url = style.cyan("https://app.agency", stream);
+  const amount = style.orange(style.bold(formatUsd(granted), stream), stream);
+  const rows: [label: string, command: string][] = [
+    ["build agents", "aex init"],
+    ["run agents", "aex run"],
+    ["explore agents", "https://app.agency"],
+  ];
+  const width = Math.max(...rows.map(([label]) => label.length)) + 3;
   return [
-    `${style.bold("welcome to Agency!", stream)} we've gifted you ${amount} of credit. use it to`,
-    `build or test agents here (${init}, ${run}) or to try agents`,
-    `at ${url}.`,
+    `${style.bold("welcome to Agency!", stream)} we've gifted you ${amount} of credits.`,
+    "you can use them to:",
+    "",
+    ...rows.map(
+      ([label, command]) =>
+        `  ${style.dim(label, stream)}${" ".repeat(width - label.length)}${style.bold(command, stream)}`,
+    ),
+    // Trailing blank line, so the shell prompt does not follow the list.
+    "",
   ];
 }
 

@@ -732,9 +732,7 @@ program
         platformUrl,
         noBrowser: !opts.browser,
       });
-      console.log(
-        `\n${style.green("✓", process.stdout)} logged in as @${identity.username} (${identity.email})`,
-      );
+      console.log(`\n✓ logged in as @${identity.username} (${identity.email})`);
       const notice = await fetchWelcomeNotice({ platformUrl });
       if (notice) console.log(`\n${notice.join("\n")}`);
     } catch (err) {

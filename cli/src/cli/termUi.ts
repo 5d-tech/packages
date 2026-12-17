@@ -46,6 +46,8 @@ export const style = {
     wrapAnsiCode("33", "39", text, stream),
   cyan: (text: string, stream?: { isTTY?: boolean }) =>
     wrapAnsiCode("36", "39", text, stream),
+  orange: (text: string, stream?: { isTTY?: boolean }) =>
+    wrapAnsiCode("38;5;202", "39", text, stream),
 };
 
 /** Formats a byte count into a short human-readable string (e.g. `12.4 MB`). */
