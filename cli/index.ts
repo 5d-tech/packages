@@ -64,6 +64,7 @@ import {
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
 import { kitUpdateNotice, wantsUpdateNotice } from "./src/cli/updateCheck";
 import { runUpgrade } from "./src/cli/upgrade";
+import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
 const CLI_VERSION = "0.1.0";
@@ -726,11 +727,14 @@ program
   )
   .action(async (opts: { platform?: string; browser: boolean }) => {
     try {
+      const platformUrl = await resolvePlatformUrl(opts.platform);
       const identity = await runLogin({
-        platformUrl: await resolvePlatformUrl(opts.platform),
+        platformUrl,
         noBrowser: !opts.browser,
       });
       console.log(`\n✓ logged in as @${identity.username} (${identity.email})`);
+      const notice = await fetchWelcomeNotice({ platformUrl });
+      if (notice) console.log(`\n${notice.join("\n")}`);
     } catch (err) {
       console.error(formatCliError("login", cliErrorMessage(err)));
       process.exit(1);

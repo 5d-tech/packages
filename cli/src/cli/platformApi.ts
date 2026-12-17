@@ -378,6 +378,18 @@ export interface WhoAmIResponse {
   namespaces: UserNamespace[];
 }
 
+export type GetAllocationRequest = Record<string, never>;
+
+/**
+ * The welcome-credit part of the caller's allocation. These are USD amounts
+ * as decimal strings (for example "10.000000"); proto3 JSON omits a zero
+ * value, so a missing field reads as "0".
+ */
+export interface GetAllocationResponse {
+  welcomeGrantedUsd: string;
+  welcomeRemainingUsd: string;
+}
+
 export interface InitiatePublishRequest {
   name: string;
   version: string;
@@ -919,6 +931,10 @@ export interface AppServiceClient {
     request: WhoAmIRequest,
     options?: CallOptions,
   ): Promise<WhoAmIResponse>;
+  getAllocation(
+    request: GetAllocationRequest,
+    options?: CallOptions,
+  ): Promise<GetAllocationResponse>;
   initiatePublish(
     request: InitiatePublishRequest,
     options?: CallOptions,
@@ -1127,6 +1143,15 @@ export function createAppServiceClient(
   };
 
   return {
+    async getAllocation(_request, options) {
+      const o = await call("GetAllocation", {}, options);
+      return {
+        welcomeGrantedUsd:
+          readString(o.welcomeGrantedUsd, "welcomeGrantedUsd") || "0",
+        welcomeRemainingUsd:
+          readString(o.welcomeRemainingUsd, "welcomeRemainingUsd") || "0",
+      };
+    },
     async whoAmI(_request, options) {
       const o = await call("WhoAmI", {}, options);
       return {
