@@ -26,5 +26,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // Built output, including the copied skill (its templates need their own deps).
+  "exclude": ["dist", "node_modules"]
 }

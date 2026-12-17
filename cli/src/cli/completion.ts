@@ -14,6 +14,7 @@ const TOP_COMMANDS = [
   "publish",
   "sessions",
   "scenes",
+  "skills",
   "setup",
   "pic",
   "providers",
@@ -95,6 +96,7 @@ _aex() {
     'publish:Pack, check, and publish an agent bundle'
     'sessions:List, remove, or prune saved local sessions'
     'scenes:Set up the browser for interactive scenes'
+    'skills:Set up the build-agent skill for coding agents'
     'setup:Set up local providers and credentials'
     'pic:Manage PIC profiles'
     'providers:Manage provider accounts'
@@ -127,7 +129,7 @@ _aex() {
         compadd ${keys}
       fi
       ;;
-    scenes)
+    scenes|skills)
       if (( CURRENT == 3 )); then
         compadd install
       fi
@@ -185,7 +187,7 @@ _aex_completions() {
         COMPREPLY=( $(compgen -W "${keys}" -- "\${cur}") )
       fi
       ;;
-    scenes)
+    scenes|skills)
       if [[ \${COMP_CWORD} -eq 2 ]]; then
         COMPREPLY=( $(compgen -W "install" -- "\${cur}") )
       fi
@@ -228,6 +230,7 @@ complete -c aex -f -n "__fish_seen_subcommand_from credentials" -a "list configu
 complete -c aex -f -n "__fish_seen_subcommand_from config" -a "get set unset"
 complete -c aex -f -n "__fish_seen_subcommand_from config; and __fish_seen_subcommand_from get set unset" -a "${keys}"
 complete -c aex -f -n "__fish_seen_subcommand_from scenes" -a "install"
+complete -c aex -f -n "__fish_seen_subcommand_from skills" -a "install"
 complete -c aex -f -n "__fish_seen_subcommand_from sessions" -a "ls rm prune"
 complete -c aex -f -n "__fish_seen_subcommand_from completion" -a "zsh bash fish"
 ${RUN_FLAGS.map((flag) => `complete -c aex -n "__fish_seen_subcommand_from run" -l ${flag.slice(2)}`).join("\n")}

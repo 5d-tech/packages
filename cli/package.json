@@ -17,7 +17,8 @@
     "dist/scenes/raw/shm.c",
     "dist/scenes/raw/pixel.cjs",
     "dist/scenes/raw/build-pixel.sh",
-    "dist/scenes/raw/presenter/*"
+    "dist/scenes/raw/presenter/*",
+    "dist/skills"
   ],
   "engines": {
     "node": ">=22"
