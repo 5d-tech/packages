@@ -15,7 +15,7 @@ bun add @portal-protocol/core @axe-protocol/core @5d-tech/agent-core
 | [`@5d-tech/agent-core`](packages/agent-core) | An agent's model access, runtime tools and tool loop |
 | [`@5d-tech/scene-loop`](packages/scene-loop) | An agent with a scene, written as an event loop |
 | [`@pic-protocol/core`](packages/pic-protocol) | A local PIC provider |
-| [`aex-cli`](cli) | `aex`, the command line to build, pack, check, run and publish agents |
+| [`@5d-tech/aex-cli`](cli) | `aex`, the command line to build, pack, check, run and publish agents |
 
 The repository also builds the [aex kit](kit) and holds
 [`tools/terminal-scene`](tools/terminal-scene), the scene renderer built into

@@ -13,7 +13,7 @@ const order = [
   "@5d-tech/agent-core",
   "@5d-tech/scene-loop",
   "@pic-protocol/core",
-  "aex-cli",
+  "@5d-tech/aex-cli",
 ];
 const files = readdirSync(dist).filter((file) => file.endsWith(".tgz"));
 

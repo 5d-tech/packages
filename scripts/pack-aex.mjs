@@ -1,4 +1,4 @@
-// Builds the npm tarball of aex (aex-cli) into dist/npm, without changing the
+// Builds the npm tarball of aex (@5d-tech/aex-cli) into dist/npm, without changing the
 // private Bun workspace. pack-npm.mjs runs it after the SDK packages.
 import { execFileSync } from "node:child_process";
 import {

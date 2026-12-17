@@ -1,10 +1,14 @@
-# Publishes the SDK packages to npm. Run it by hand from the Actions tab after
-# a version bump lands on main. A package whose version is already on npm is
-# skipped, so a rerun publishes only what is missing.
+# Publishes the SDK packages and aex to npm. Run it by hand from the Actions
+# tab after a version bump lands on main. A package whose version is already
+# on npm is skipped, so a rerun publishes only what is missing.
 #
-# Needs two secrets: NPM_TOKEN (an npm automation token that may publish
-# @portal-protocol/core, @axe-protocol/core, @5d-tech/agent-core, @pic-protocol/core and @5d-tech/scene-loop) and
-# PROTOCOLS_READ_TOKEN (see ci.yml).
+# npm takes the publish through trusted publishing (OIDC), so there is no npm
+# token. Each package names this workflow file as its trusted publisher on
+# npm, and a new package is first published by hand, because npm sets up a
+# trusted publisher only for a package that exists. The publish job runs on a
+# GitHub-hosted runner, which trusted publishing requires.
+#
+# Needs one secret: PROTOCOLS_READ_TOKEN (see ci.yml).
 name: Publish
 
 on:
@@ -42,8 +46,11 @@ jobs:
   publish:
     name: Publish to npm
     needs: apple
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -78,9 +85,15 @@ jobs:
           AEX_PACK_HELPER: ${{ runner.temp }}/apple/aex-vz
         run: |
           bun run pack:npm
-          tar tf dist/npm/aex-cli-*.tgz | grep -Fx package/dist/aex-vz
+          tar tf dist/npm/5d-tech-aex-cli-*.tgz | grep -Fx package/dist/aex-vz
+
+      # The tarball that goes to npm must install and run under Node.
+      - name: Install the packed aex
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/aex" --no-audit --no-fund dist/npm/5d-tech-aex-cli-*.tgz
+          "$RUNNER_TEMP/aex/bin/aex" --version
 
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: node scripts/publish-npm.mjs
+        run: |
+          npm --version
+          node scripts/publish-npm.mjs
