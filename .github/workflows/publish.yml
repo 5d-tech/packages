@@ -87,6 +87,12 @@ jobs:
           bun run pack:npm
           tar tf dist/npm/5d-tech-aex-cli-*.tgz | grep -Fx package/dist/aex-vz
 
+      # The tarball that goes to npm must install and run under Node.
+      - name: Install the packed aex
+        run: |
+          npm install --global --prefix "$RUNNER_TEMP/aex" --no-audit --no-fund dist/npm/5d-tech-aex-cli-*.tgz
+          "$RUNNER_TEMP/aex/bin/aex" --version
+
       - name: Publish
         run: |
           npm --version
