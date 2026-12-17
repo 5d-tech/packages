@@ -1,9 +1,10 @@
 // The welcome-credit message `aex login` prints after sign-in.
 //
 // A new account gets welcome credit. When none of it is spent, `aex login`
-// says so and what to do with it. The lookup is best effort: an older
-// backend refuses aex tokens for `GetAllocation` (PermissionDenied), and a
-// slow or failing call must never change what login prints or returns.
+// says so, what to do with it and that a public or open publish gives an
+// invite link. The lookup is best effort: an older backend refuses aex
+// tokens for `GetAllocation` (PermissionDenied), and a slow or failing call
+// must never change what login prints or returns.
 
 import { createAuthenticatedAppClient } from "./rpcClient";
 import { style } from "./termUi";
@@ -39,6 +40,7 @@ export function formatWelcomeNotice(
     ["build agents", "aex init"],
     ["run agents", "aex run"],
     ["explore agents", "https://app.agency"],
+    ["meet builders", "https://discord.gg/7GGDJJB7h3"],
   ];
   const width = Math.max(...rows.map(([label]) => label.length)) + 3;
   return [
@@ -49,7 +51,9 @@ export function formatWelcomeNotice(
       ([label, command]) =>
         `  ${style.dim(label, stream)}${" ".repeat(width - label.length)}${style.bold(command, stream)}`,
     ),
-    // Trailing blank line, so the shell prompt does not follow the list.
+    "",
+    "publish with --public or --open to get an invite link. whoever signs up with it skips the waitlist.",
+    // Trailing blank line, so the shell prompt does not follow the notice.
     "",
   ];
 }
