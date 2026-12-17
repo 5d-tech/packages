@@ -29,6 +29,10 @@ import { picMetadata, resourceKey, resourceUris } from "./profile";
 import { boundedText } from "./providers";
 import { publicUrl } from "./safe-http";
 import type { RuntimeStore, StoredApproval, StoredRun } from "./state";
+import {
+  brokerReplyForUpstreamError,
+  withoutStreamErrorEvents,
+} from "./upstream-error";
 
 const REVISION = "2026-07-28";
 const JsonObject = z.record(z.string(), z.json());
@@ -1002,6 +1006,12 @@ export function createRuntime(options: RuntimeOptions) {
             ? brokerError(504, "upstream_timeout")
             : brokerError(502, "upstream_error");
       }
+      // The chat and SystemOne providers return the upstream's own answer;
+      // its body and headers never reach the agent (ModelBroker.md, "Errors").
+      if (!response.ok && (routeType === "llm" || routeType === "systemone"))
+        response = await brokerReplyForUpstreamError(response);
+      // An upstream that fails mid-stream sends its error as an event under a 200.
+      if (routeType === "llm") response = withoutStreamErrorEvents(response);
       if (key !== null && options.generations) {
         let serialized: string;
         try {
