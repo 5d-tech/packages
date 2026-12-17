@@ -22,9 +22,9 @@ The specifications define the formats.
 The npm package is `@5d-tech/aex-cli`. It installs the `aex` command. Agents it
 creates take the SDK from npm. Use Node 22 or later. To install a release
 from npm, run `npm install --global @5d-tech/aex-cli`. For interactive scenes, run
-`aex scenes install` once to download the matching Chromium browser. Run `aex skills install` once to link
-the build-agent skill into `~/.claude/skills` and `~/.agents/skills`, so your
-coding agent can use it.
+`aex scenes install` once to download the matching Chromium browser. Run
+`aex skills install` once to link the build-agent skill into
+`~/.claude/skills` and `~/.agents/skills`, so your coding agent can use it.
 
 You can also use the kit or build from source.
 
