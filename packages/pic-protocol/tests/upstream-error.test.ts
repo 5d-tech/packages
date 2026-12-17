@@ -1,7 +1,9 @@
 // An upstream error reaches the agent only as the broker's own reply
 // (ModelBroker.md, "Errors"): the status class for each upstream status, no
 // upstream text or header for any status, and a context overflow that a
-// harness can still find.
+// harness can still find. A refusal body that stalls is read only for a
+// bounded time, and an error event inside a successful chat stream becomes
+// the broker's own event, at every place a network read can split it.
 import { describe, expect, test } from "bun:test";
 import type { ModelProvider } from "../src/contracts";
 import { createRuntime } from "../src/runtime";
@@ -9,6 +11,7 @@ import { ephemeralRuntimeStore } from "../src/state";
 import {
   brokerReplyForUpstreamError,
   upstreamErrorReplyFor,
+  withoutUpstreamErrorEvents,
 } from "../src/upstream-error";
 import { identity } from "./adapter-support";
 
@@ -128,13 +131,14 @@ describe("brokerReplyForUpstreamError", () => {
   });
 });
 
-test("the broker route answers a chat upstream error with its own reply", async () => {
+/** Sends one chat completion through the runtime to a provider that answers `upstream`. */
+async function chatThroughRuntime(upstream: () => Response): Promise<Response> {
   const provider: ModelProvider = {
     async catalog() {
       return [];
     },
     async request() {
-      return upstreamError(404);
+      return upstream();
     },
   };
   const runtime = createRuntime({
@@ -148,16 +152,21 @@ test("the broker route answers a chat upstream error with its own reply", async 
     grants: [],
     aliases: { default: { provider: "fake", model, type: "llm" } },
   });
-  const response = await runtime.fetch(
+  return runtime.fetch(
     new Request("http://localhost/tokens/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${run.token}` },
       body: JSON.stringify({
         model: "default",
+        stream: true,
         messages: [{ role: "user", content: "hello" }],
       }),
     }),
   );
+}
+
+test("the broker route answers a chat upstream error with its own reply", async () => {
+  const response = await chatThroughRuntime(() => upstreamError(404));
   expect(response.status).toBe(502);
   const text = await response.text();
   expect(JSON.parse(text)).toEqual({
@@ -165,6 +174,23 @@ test("the broker route answers a chat upstream error with its own reply", async 
   });
   for (const name of Object.keys(SECRET_HEADERS))
     expect(response.headers.has(name)).toBe(false);
+});
+
+test("the broker route replaces an error event in a 200 chat stream", async () => {
+  const head = 'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n';
+  const response = await chatThroughRuntime(
+    () =>
+      new Response(`${head}data: ${SECRET_BODY}\n\n`, {
+        headers: { ...SECRET_HEADERS, "content-type": "text/event-stream" },
+      }),
+  );
+  expect(response.status).toBe(200);
+  const text = await response.text();
+  expect(text).toBe(
+    `${head}data: ${JSON.stringify({
+      error: { message: "the model's provider failed", type: "upstream_error" },
+    })}\n\n`,
+  );
 });
 
 describe("review fixes (5D-1256)", () => {
@@ -229,5 +255,156 @@ describe("review fixes (5D-1256)", () => {
       new Response("{}", { status: 429, headers: { "retry-after": sent } }),
     );
     expect(reply.headers.get("retry-after")).toBe(kept);
+  });
+});
+
+/** A body that sends `prefix`, then stays open; `cancelled` resolves on cancel. */
+function stalledBody(prefix: string) {
+  const cancelled = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(prefix));
+    },
+    cancel() {
+      cancelled.resolve();
+    },
+  });
+  return { body, cancelled: cancelled.promise };
+}
+
+describe("a refusal body that stalls", () => {
+  test.each([
+    [
+      "This model's maximum context length is 8192 tokens",
+      400,
+      "context_length_exceeded",
+    ],
+    ["upstream-secret-text: bad request", 400, "upstream_error"],
+  ])("a refusal %p that never ends is answered from its prefix in time", async (prefix, status, type) => {
+    const { body, cancelled } = stalledBody(prefix);
+    const started = performance.now();
+    const reply = await brokerReplyForUpstreamError(
+      new Response(body, { status: 400 }),
+      30,
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(reply.status).toBe(status);
+    const text = await reply.text();
+    expect(JSON.parse(text).error.type).toBe(type);
+    expect(text).not.toContain("upstream-secret-text");
+    await cancelled;
+  });
+});
+
+/** Runs `text` through the filter, cut into chunks at `cuts` (byte offsets). */
+async function filtered(text: string, cuts: number[]): Promise<string> {
+  const bytes = new TextEncoder().encode(text);
+  const bounds = [0, ...cuts, bytes.length];
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let i = 0; i + 1 < bounds.length; i += 1) {
+        controller.enqueue(bytes.subarray(bounds[i], bounds[i + 1]));
+      }
+      controller.close();
+    },
+  });
+  return new Response(source.pipeThrough(withoutUpstreamErrorEvents())).text();
+}
+
+/** Every one-cut and two-cut split of `text` (with no cut first). */
+function splitsOf(text: string): number[][] {
+  const length = new TextEncoder().encode(text).length;
+  const splits: number[][] = [[]];
+  for (let a = 1; a < length; a += 1) {
+    splits.push([a]);
+    for (let b = a + 1; b < length; b += 7) splits.push([a, b]);
+  }
+  return splits;
+}
+
+/** A normal stream: comments, LF and CRLF events, UTF-8, an "error" in content. */
+const CLEAN_STREAM =
+  ": OPENROUTER PROCESSING\n\n" +
+  'data: {"choices":[{"delta":{"content":"caf\u00e9 error"}}]}\r\n\r\n' +
+  'data: {"choices":[{"delta":{"content":"two"}}],"usage":null}\n\n' +
+  "data: [DONE]\n\n";
+
+/** An error event as OpenRouter sends one mid-stream, with leak sentinels. */
+const ERROR_EVENT = `data: ${JSON.stringify({
+  id: "gen-leaksentinel",
+  provider: "bogus-provider",
+  error: {
+    code: 502,
+    message: "upstream-secret-text",
+    metadata: { routing_funnel: [], user_id: "org_leaksentinel" },
+  },
+  choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }],
+})}\n\n`;
+
+/** The broker's own event in place of an upstream error event. */
+const BROKER_EVENT = `data: ${JSON.stringify({
+  error: { message: "the model's provider failed", type: "upstream_error" },
+})}\n\n`;
+
+describe("withoutUpstreamErrorEvents", () => {
+  test("a stream with no error event passes unchanged at every split", async () => {
+    for (const cuts of splitsOf(CLEAN_STREAM)) {
+      expect(await filtered(CLEAN_STREAM, cuts)).toBe(CLEAN_STREAM);
+    }
+  });
+
+  test("an error event becomes the broker's event at every split", async () => {
+    const head = 'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n';
+    const stream = `${head}${ERROR_EVENT}data: [DONE]\n\n`;
+    for (const cuts of splitsOf(stream)) {
+      const out = await filtered(stream, cuts);
+      expect(out).toBe(`${head}${BROKER_EVENT}data: [DONE]\n\n`);
+    }
+  });
+
+  test("an error event with CRLF endings and no blank line at the end is replaced", async () => {
+    const event = ERROR_EVENT.replace("\n\n", "\r\n");
+    expect(await filtered(event, [])).toBe(BROKER_EVENT);
+    expect(await filtered(ERROR_EVENT.replace("\n\n", "\r\n\r\n"), [9])).toBe(
+      BROKER_EVENT,
+    );
+  });
+
+  test("a CRLF error event is replaced cleanly at every split", async () => {
+    const event = ERROR_EVENT.replace("\n\n", "\r\n\r\n");
+    const stream = `${event}data: [DONE]\r\n\r\n`;
+    for (const cuts of splitsOf(stream)) {
+      expect(await filtered(stream, cuts)).toBe(
+        `${BROKER_EVENT}data: [DONE]\r\n\r\n`,
+      );
+    }
+  });
+
+  test("an event whose error is null, or an array, passes unchanged", async () => {
+    const stream =
+      'data: {"choices":[],"error":null}\n\ndata: [{"error":1}]\n\n';
+    expect(await filtered(stream, [])).toBe(stream);
+  });
+
+  test("an event whose data spans lines is read as one JSON value", async () => {
+    const event =
+      'data: {"error":\ndata: {"message":"upstream-secret-text"}}\n\n';
+    expect(await filtered(event, [12])).toBe(BROKER_EVENT);
+  });
+
+  test("a cancel of the output cancels the upstream stream", async () => {
+    const cancelled = Promise.withResolvers<unknown>();
+    const source = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("data: {}\n\n"));
+      },
+      cancel(reason) {
+        cancelled.resolve(reason);
+      },
+    });
+    const reader = source.pipeThrough(withoutUpstreamErrorEvents()).getReader();
+    await reader.read();
+    await reader.cancel("client left");
+    expect(await cancelled.promise).toBe("client left");
   });
 });
