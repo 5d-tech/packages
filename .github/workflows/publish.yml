@@ -78,7 +78,7 @@ jobs:
           AEX_PACK_HELPER: ${{ runner.temp }}/apple/aex-vz
         run: |
           bun run pack:npm
-          tar tf dist/npm/aex-cli-*.tgz | grep -Fx package/dist/aex-vz
+          tar tf dist/npm/5d-tech-aex-cli-*.tgz | grep -Fx package/dist/aex-vz
 
       - name: Publish
         env:

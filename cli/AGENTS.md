@@ -13,7 +13,7 @@ The shipped CLI runs under **Node** (`engines.node >= 22`). `bun run build`
 bundles `index.ts` and the SDK packages it imports into `dist/aex.mjs`
 with a `#!/usr/bin/env node` shebang; that file is the package's `bin`.
 The source workspace stays private. `bun run pack:npm` at the root
-packages `aex-cli` for npm. Its executable is `aex`.
+packages `@5d-tech/aex-cli` for npm. Its executable is `aex`.
 Keep it installable with npm and Node alone. Bun builds and tests it.
 
 The SDK packages (`@axe-protocol/core` and the others) are workspace

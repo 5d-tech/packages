@@ -18,7 +18,7 @@ and wins where they differ: `cli/`, `kit/`, and some packages.
 | `packages/agent-core` | `@5d-tech/agent-core` | Model access, RT client and tool loop for an agent |
 | `packages/scene-loop` | `@5d-tech/scene-loop` | An agent with a scene written as an event loop |
 | `packages/pic-protocol` | `@pic-protocol/core` | The local PIC provider that `aex run --pic` uses |
-| `cli` | `aex-cli` | `aex`, the command line for agent authors ([cli/README.md](cli/README.md)) |
+| `cli` | `@5d-tech/aex-cli` | `aex`, the command line for agent authors ([cli/README.md](cli/README.md)) |
 
 `kit/` builds the aex kit: a zip of `aex` and a copy of selected paths from
 the protocols repository. The comment at the top of `kit/make-kit.ts` lists
@@ -52,7 +52,7 @@ Run from the repository root:
 bun run format        # Biome writes fixes, then the anti-slop gate runs
 bun run typecheck
 bun run test
-bun run pack:npm      # builds the npm tarballs into dist/npm, aex-cli last
+bun run pack:npm      # builds the npm tarballs into dist/npm, @5d-tech/aex-cli last
 bun run smoke:node    # builds aex and drives it under Node
 bun kit/make-kit.ts   # builds the aex kit
 ```
@@ -69,7 +69,7 @@ ran.
 Every package has its own `version`. To release, bump the versions that
 changed (and the ranges of packages that depend on them), merge to main,
 then run the **Publish** workflow from the Actions tab. It skips a version
-npm already has. `aex-cli` is published last. `aex` bundles the SDKs from
+npm already has. `@5d-tech/aex-cli` is published last. `aex` bundles the SDKs from
 this workspace, and `aex init` and `aex sdk update` write the SDK versions
 from each package's own `package.json`, so `aex` and the SDKs release
 together. Consumers (the agents) then bump their pins.
