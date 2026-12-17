@@ -1,6 +1,6 @@
 {
   "name": "@5d-tech/scene-loop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Build an interactive Portal scene as an agent event loop",
   "private": true,
   "type": "module",

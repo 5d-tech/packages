@@ -1,6 +1,6 @@
 {
   "name": "@portal-protocol/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeScript client and server SDK for the Portal agent protocol",
   "private": true,
   "type": "module",
