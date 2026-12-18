@@ -738,7 +738,7 @@ async function resolveLaunchMode(
   const defaultRuntimeProfile =
     opts.runModeResolver ||
     opts.runtimeProfile !== undefined ||
-    (opts.apiUrl ?? process.env.TOKENS_URL)?.trim()
+    opts.apiUrl?.trim()
       ? undefined
       : ((await getConfigValue("pic")) ?? undefined);
   const resolved = await (opts.runModeResolver ?? resolveRunMode)({

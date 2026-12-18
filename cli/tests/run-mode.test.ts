@@ -28,24 +28,44 @@ function rejectingSeams() {
 test("an explicit --api-url short-circuits to BYO before any platform lookup", async () => {
   const mode = await resolveRunMode({
     apiUrl: "https://api.example/v1",
-    envTokensUrl: "https://env.example/v1",
     ...rejectingSeams(),
   });
   expect(mode).toEqual({ kind: "byo", apiUrl: "https://api.example/v1" });
 });
 
-test("$TOKENS_URL selects BYO when no flag is passed", async () => {
-  const mode = await resolveRunMode({
-    envTokensUrl: "  https://env.example/v1  ",
-    ...rejectingSeams(),
-  });
-  expect(mode).toEqual({ kind: "byo", apiUrl: "https://env.example/v1" });
+test("TOKENS_URL and PIC_TOKENS_URL in the shell never select a direct endpoint", async () => {
+  const saved = {
+    TOKENS_URL: process.env.TOKENS_URL,
+    PIC_TOKENS_URL: process.env.PIC_TOKENS_URL,
+  };
+  process.env.TOKENS_URL = "https://env.example/v1";
+  process.env.PIC_TOKENS_URL = "https://env.example/v1";
+  try {
+    for (const credential of [CREDENTIAL, null]) {
+      const mode = await resolveRunMode({
+        platformResolver: async () => "https://app.example",
+        credentialLoader: async () => credential,
+      });
+      expect(mode).toEqual({
+        kind: credential ? "platform" : "unauthenticated",
+        platformUrl: "https://app.example",
+      });
+    }
+    expect(await resolveRunMode({ runtimeProfile: "personal" })).toEqual({
+      kind: "local",
+      profile: "personal",
+    });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });
 
 test("a stored login for the resolved platform selects platform mode", async () => {
   const lookups: string[] = [];
   const mode = await resolveRunMode({
-    envTokensUrl: "",
     platform: "https://app.example",
     platformResolver: async (override) => {
       lookups.push(`platform:${override}`);
@@ -69,7 +89,6 @@ test("a stored login for the resolved platform selects platform mode", async () 
 test("Agency uses the selected platform even with a local default", async () => {
   for (const credential of [CREDENTIAL, null]) {
     const mode = await resolveRunMode({
-      envTokensUrl: "",
       runtimeProfile: "agency",
       defaultRuntimeProfile: "personal",
       platformResolver: async () => "https://custom.example",
@@ -82,7 +101,6 @@ test("Agency uses the selected platform even with a local default", async () => 
   }
   expect(
     await resolveRunMode({
-      envTokensUrl: "",
       defaultRuntimeProfile: "agency",
       runtimeProfile: "personal",
       ...rejectingSeams(),
@@ -90,7 +108,7 @@ test("Agency uses the selected platform even with a local default", async () => 
   ).toEqual({ kind: "local", profile: "personal" });
   await expect(
     resolveRunMode({
-      envTokensUrl: "https://example.com",
+      apiUrl: "https://example.com",
       runtimeProfile: "agency",
       ...rejectingSeams(),
     }),
@@ -99,7 +117,6 @@ test("Agency uses the selected platform even with a local default", async () => 
 
 test("no endpoint and no credential resolves to unauthenticated", async () => {
   const mode = await resolveRunMode({
-    envTokensUrl: "",
     platformResolver: async () => "https://app.example",
     credentialLoader: async () => null,
   });

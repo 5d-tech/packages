@@ -22,8 +22,6 @@ export interface ResolveRunModeOptions {
   apiUrl?: string;
   /** `--platform` flag value, if any (normal config precedence applies). */
   platform?: string;
-  /** Test seam: $TOKENS_URL override. Defaults to the real env var. */
-  envTokensUrl?: string;
   /** Test seam: platform URL resolver. */
   platformResolver?: typeof resolvePlatformUrl;
   /** Test seam: credential lookup. */
@@ -38,16 +36,14 @@ export interface ResolveRunModeOptions {
 export async function resolveRunMode(
   opts: ResolveRunModeOptions,
 ): Promise<RunMode> {
-  const apiUrl = (
-    opts.apiUrl ??
-    opts.envTokensUrl ??
-    process.env.TOKENS_URL ??
-    ""
-  ).trim();
+  // Only the --api-url flag selects a direct endpoint. TOKENS_URL and
+  // PIC_TOKENS_URL in the shell are not read: they are the names a host sets
+  // for its guest, and a leftover export would silently bypass PIC.
+  const apiUrl = (opts.apiUrl ?? "").trim();
   const explicit = opts.runtimeProfile?.trim();
   if (explicit === "") throw new Error("--pic requires a profile name");
   if (apiUrl && explicit)
-    throw new Error("--pic cannot be combined with --api-url or TOKENS_URL");
+    throw new Error("--pic cannot be combined with --api-url");
   if (apiUrl) return { kind: "byo", apiUrl };
   const profile = explicit ?? opts.defaultRuntimeProfile ?? AGENCY_PIC;
   if (profile !== AGENCY_PIC) return { kind: "local", profile };
@@ -66,6 +62,6 @@ export async function resolveRunMode(
 export function unauthenticatedRunError(platformUrl: string): Error {
   return new Error(
     `not logged in to ${platformUrl}. Sign in to Agency with \`aex login\`, or bring your own providers with \`aex setup\`. ` +
-      "For a model endpoint only, pass --api-url or set $TOKENS_URL.",
+      "For a model endpoint only, pass --api-url.",
   );
 }

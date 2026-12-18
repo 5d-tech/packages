@@ -323,7 +323,7 @@ run boots the cached copy and says so. An image named by digest
   and configure the rest locally. An index login still works for downloads.
 - **Custom PIC.** Choose a [trusted module or existing server](#use-a-custom-pic) with a named profile.
 
-**Inference only.** `--api-url <url>` or `$TOKENS_URL` bypasses the default
+**Inference only.** `--api-url <url>` bypasses the default
 profile and conflicts with `--pic`. Use an OpenAI v1-compatible base URL
 such as `https://api.openai.com/v1`. The VM sees a placeholder for the
 API key. Microsandbox substitutes the key on requests to the endpoint's
@@ -361,7 +361,7 @@ and its provider bindings. A custom HTTP session has its own fixed grants.
 | `--platform <url>` | Index to resolve a published agent on and to get the session from. |
 | `--no-cache` | Do not keep a downloaded agent file. |
 | `--pic <profile>` | Choose `agency`, a configured profile or a custom profile for this run. |
-| `--api-url <url>` | Your own OpenAI v1-compatible endpoint (else `$TOKENS_URL`). Bypasses PIC and conflicts with `--pic`. |
+| `--api-url <url>` | Your own OpenAI v1-compatible endpoint. Bypasses PIC and conflicts with `--pic`. |
 | `--model <model>` | Own endpoint: the model name (else `$TOKENS_MODEL`, default `deepseek-v4-flash`). With PIC, request a model for the `default` alias. |
 | `--model-alias <alias=model>` | Request a model for another alias that `runtime.model` names. Repeat it, or use a comma-separated list. |
 | `--api-token <token>` | Own endpoint: the API key (else `$TOKENS_API_KEY`). |
@@ -660,7 +660,7 @@ live in `config.json`.
 
 | Key | Meaning | Overridden by |
 |---|---|---|
-| `pic` | PIC profile for runs. Defaults to `agency`. | `--pic`, `--api-url`, `$TOKENS_URL` |
+| `pic` | PIC profile for runs. Defaults to `agency`. | `--pic`, `--api-url` |
 | `platform` | The default index. `aex login` sets it. | `--platform`, `$AEX_PLATFORM_URL` |
 | `chat` | The web chat page that `aex run --chat` opens. | `$AEX_CHAT_URL` |
 | `image` | The runtime image that `aex run` boots. | `--image`, `$AEX_IMAGE` |
@@ -863,7 +863,7 @@ credential references only. File secrets live separately under
 profiles. The setup wizard, `providers use --default` and `aex config pic-default`
 all use this same preference. Signing in leaves your PIC choice alone.
 
-An explicit `--pic` conflicts with `--api-url` and `TOKENS_URL`.
+An explicit `--pic` conflicts with `--api-url`.
 Without an explicit profile, an endpoint takes precedence over the saved PIC
 choice. Without either, aex uses the saved profile or falls back to `agency`.
 

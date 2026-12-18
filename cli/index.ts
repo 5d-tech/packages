@@ -291,7 +291,7 @@ program
   .addOption(new Option("--runtime-profile <name>").hideHelp().conflicts("pic"))
   .option(
     "--api-url <url>",
-    "OpenAI v1-compatible endpoint (else $TOKENS_URL). Bypasses PIC and conflicts with --pic",
+    "OpenAI v1-compatible endpoint. Bypasses PIC and conflicts with --pic",
   )
   .option(
     "--model <model>",
