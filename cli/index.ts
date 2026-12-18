@@ -29,13 +29,7 @@ import {
   setConfigValue,
   unsetConfigValue,
 } from "./src/cli/config";
-import {
-  createDocsServer,
-  DEFAULT_DOCS_PORT,
-  DOCS_BASE,
-  findDocsDir,
-  listenOnLoopback,
-} from "./src/cli/docs";
+import { DEFAULT_DOCS_PORT, findDocsDir, runDocs } from "./src/cli/docs";
 import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
 import { runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
@@ -581,7 +575,7 @@ program
 program
   .command("docs")
   .description(
-    "Serve the docs site on this machine (from the aex kit, or a clone's docs build) and open it",
+    "Serve the docs site on this machine (from the aex kit, or a clone's docs build) and open it; with no build, open the hosted docs",
   )
   .option(
     "--port <n>",
@@ -590,20 +584,11 @@ program
   .option("--no-open", "Print the URL without opening a browser")
   .action(async (opts: { port?: string; open: boolean }) => {
     try {
-      const root = await findDocsDir();
-      if (root === undefined) {
-        throw new Error(
-          "no docs build found: install the aex kit, or run `bun run build` in the protocols repository's docs/ folder",
-        );
-      }
-      const server = createDocsServer(root);
-      const port = await listenOnLoopback(
-        server,
-        Number(opts.port ?? DEFAULT_DOCS_PORT),
-      );
-      const url = `http://127.0.0.1:${port}${DOCS_BASE}/`;
-      console.log(`Docs at ${url}  (Ctrl+C to stop)`);
-      if (opts.open) openBrowser(url);
+      await runDocs(opts, {
+        findDocsDir: () => findDocsDir(),
+        openBrowser,
+        log: (line) => console.log(line),
+      });
     } catch (err) {
       console.error(formatCliError("docs", cliErrorMessage(err)));
       process.exit(1);

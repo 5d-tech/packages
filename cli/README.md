@@ -171,7 +171,9 @@ it in the browser, with no network and no sign-in. It serves the static
 export of the docs site in 5d-tech/protocols: the aex kit's
 `$AEX_HOME/docs/out`, or, in a clone of 5d-tech/packages, the one
 `bun run build` in `vendor/protocols/docs/` writes. `--port <n>` picks the
-port, and `--no-open` only prints the URL. Ctrl+C stops it.
+port, and `--no-open` only prints the URL. Ctrl+C stops it. With no docs
+build, as on an npm install, it opens the hosted docs at
+`https://dev.app.agency/docs` instead (and `--port` has no effect).
 
 ### `aex sdk update [dir]`
 
