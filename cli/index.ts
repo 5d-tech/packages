@@ -31,7 +31,7 @@ import {
 } from "./src/cli/config";
 import { DEFAULT_DOCS_PORT, findDocsDir, runDocs } from "./src/cli/docs";
 import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
-import { runInit } from "./src/cli/init";
+import { formatInitOutput, runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
 import { aexVersionText, findKitRoot } from "./src/cli/kit";
 import { runPack } from "./src/cli/pack";
@@ -562,10 +562,7 @@ program
   .action(async (name: string) => {
     try {
       const result = await runInit({ name });
-      console.log(`created ${result.path}`);
-      for (const f of result.files) {
-        console.log(`  ${result.name}/${f}`);
-      }
+      for (const line of formatInitOutput(result)) console.log(line);
     } catch (err) {
       console.error(formatCliError("init", cliErrorMessage(err)));
       process.exit(1);

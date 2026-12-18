@@ -20,6 +20,8 @@ import {
 } from "@axe-protocol/core";
 import { AgentClient } from "@portal-protocol/core/v1";
 import {
+  formatInitOutput,
+  initNextSteps,
   KIT_BUILD_SCRIPT,
   runInit,
   SCAFFOLD_ENTRYPOINT,
@@ -130,6 +132,56 @@ async function checkWorkspaceScaffold(parentDir: string): Promise<void> {
   expect(readme).toContain(SCAFFOLD_SOURCE);
   expect(readme).toContain("bun run build");
 }
+
+test("initNextSteps lists cd, install, build and run with npm outside the agents repository", () => {
+  expect(initNextSteps("my-agent", { kind: "npm" })).toEqual([
+    "next:",
+    "  cd my-agent",
+    "  npm install",
+    "  npm run build",
+    "  aex run .",
+  ]);
+});
+
+test("initNextSteps uses bun inside the agents repository", () => {
+  expect(initNextSteps("my-agent", { kind: "workspace" })).toEqual([
+    "next:",
+    "  cd my-agent",
+    "  bun install",
+    "  bun run build",
+    "  aex run .",
+  ]);
+});
+
+test("init output lists the files, then the next steps", async () => {
+  const result = await runInit({ name: "my-agent", parentDir: workDir });
+  const lines = formatInitOutput(result);
+  expect(lines[0]).toBe(`created ${result.path}`);
+  expect(lines.slice(1, 1 + result.files.length)).toEqual(
+    result.files.map((f) => `  my-agent/${f}`),
+  );
+  expect(lines.slice(1 + result.files.length)).toEqual(
+    initNextSteps("my-agent", { kind: "npm" }),
+  );
+});
+
+test("the init command prints the next steps after the file list", async () => {
+  const proc = Bun.spawn(
+    ["bun", join(import.meta.dir, "..", "index.ts"), "init", "my-agent"],
+    { cwd: workDir, stdout: "pipe", stderr: "pipe" },
+  );
+  const out = await new Response(proc.stdout).text();
+  expect(await proc.exited).toBe(0);
+  const lines = out.trimEnd().split("\n");
+  expect(lines.slice(-5)).toEqual([
+    "next:",
+    "  cd my-agent",
+    "  npm install",
+    "  npm run build",
+    "  aex run .",
+  ]);
+  expect(lines.at(-6)).toBe("  my-agent/src/agent.ts");
+});
 
 test("init refuses to overwrite existing directory", async () => {
   await runInit({ name: "dup", parentDir: workDir });

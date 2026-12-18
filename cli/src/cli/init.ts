@@ -313,6 +313,34 @@ size of every file). Do not edit it by hand.
 }
 
 /**
+ * The commands that take a fresh scaffold to a running agent, as printed
+ * after the file list. Uses the same mode split as the scaffolded README:
+ * Bun inside the agents repository, npm anywhere else. `name` is the
+ * directory `aex init` created, always a child of where it ran (a valid agent
+ * name has no path separator, space or shell metacharacter, and is never `.`),
+ * so `cd` is always needed and `name` needs no quoting.
+ */
+export function initNextSteps(name: string, mode: ScaffoldMode): string[] {
+  const run = mode.kind === "workspace" ? "bun" : "npm";
+  return [
+    "next:",
+    `  cd ${name}`,
+    `  ${run} install`,
+    `  ${run} run build`,
+    "  aex run .",
+  ];
+}
+
+/** The lines `aex init` prints: what it created, then what to run next. */
+export function formatInitOutput(result: InitResult): string[] {
+  return [
+    `created ${result.path}`,
+    ...result.files.map((f) => `  ${result.name}/${f}`),
+    ...initNextSteps(result.name, result.mode),
+  ];
+}
+
+/**
  * Creates `<parentDir>/<name>` with the scaffold files. Refuses a name the
  * platform would refuse and refuses to overwrite an existing directory.
  */
