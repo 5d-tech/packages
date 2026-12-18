@@ -106,6 +106,11 @@ export function assertSafeBundleFileName(fileName: string): string {
   return fileName;
 }
 
+/** The error text for a bundle argument that is neither a file nor a folder. */
+export function noSuchBundleMessage(path: string): string {
+  return `No such bundle or directory: ${path}`;
+}
+
 /**
  * Pack an agent source directory into unsigned `.axe` bytes in memory. Mirrors
  * the unsigned path of {@link runPack} (src/cli/pack.ts) but returns
@@ -113,11 +118,6 @@ export function assertSafeBundleFileName(fileName: string): string {
  * the developer's working tree. Local runs are always unsigned (agrt only
  * integrity-checks bundles), so no signing happens here.
  */
-/** The error text for a bundle argument that is neither a file nor a folder. */
-export function noSuchBundleMessage(path: string): string {
-  return `No such bundle or directory: ${path}`;
-}
-
 export async function packDirToBytes(
   sourceDir: string,
 ): Promise<{ bytes: Uint8Array; fileName: string; manifest: AgentManifest }> {

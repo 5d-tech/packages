@@ -9,7 +9,8 @@
 //
 // One implementation (`validateBundle` from @axe-protocol/core) over a
 // random-access source: a local file is checked with bounded memory; a remote
-// `http(s)://` bundle is downloaded and checked in memory.
+// `http(s)://` bundle is downloaded and checked in memory; an agent folder is
+// packed in memory, as `aex run` packs it, and checked the same way.
 
 import { stat } from "node:fs/promises";
 import {
@@ -23,7 +24,7 @@ import { isRemoteUrl, loadBundleBytes } from "./bundleSource";
 import { noSuchBundleMessage, packDirToBytes } from "./bundleStaging";
 
 export interface CheckCommandOptions {
-  /** Local path or remote `http(s)://` URL to the `.axe` bundle. */
+  /** Local path or remote `http(s)://` URL to the `.axe` bundle, or an agent folder. */
   bundlePath: string;
 }
 
@@ -50,8 +51,7 @@ export async function runCheck(
     : await stat(opts.bundlePath).catch(() => undefined);
   if (!remote && !info) throw new Error(noSuchBundleMessage(opts.bundlePath));
   const isFolder = info?.isDirectory() === true;
-  // A folder is packed in memory the way `aex run <dir>` stages it, then
-  // checked like any bundle. Nothing is written.
+  // Nothing is written for a folder.
   const source = isFolder
     ? memorySource((await packDirToBytes(opts.bundlePath)).bytes)
     : remote
