@@ -1,6 +1,6 @@
 // A scene kit: one scene the agent installs in each session, its contract,
-// and the code that answers it. A proof of concept; what goes over the wire is in
-// src/scene/wire.ts. This core needs no Pi: `createSceneKit` wires into the
+// and the code that answers it. A proof of concept; what goes over the wire
+// is in src/scene/wire.ts. This core needs no Pi: `createSceneKit` wires into the
 // SDK's `createAgentServer`, and `sceneApp` in `@5d-tech/agent-core/pi` makes
 // it a module of a Pi agent.
 //

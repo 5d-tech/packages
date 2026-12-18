@@ -377,9 +377,9 @@ export interface SceneCallContext extends SceneOutput {
 
 /**
  * Scene input that code handles at once (a proof of concept that departs
- * from Portal.md). During a turn it
- * runs outside any turn; when the session is idle it is a short turn of its
- * own, so that a host that waits for each input's `turnEnd` sees one.
+ * from Portal.md). During a turn it runs outside any turn; when the session
+ * is idle it is a short turn of its own, so that a host that waits for each
+ * input's `turnEnd` sees one.
  */
 export interface SceneCalls {
   /** Whether code handles this input. It must depend on the input alone:

@@ -1053,8 +1053,8 @@ test("the event stream is gzipped only when the hook is set and the client accep
   }
 });
 
-// Scene calls: code handles them at once,
-// even during a turn, and they open no turn.
+// Scene calls: code handles them at once, even during a turn, and they open
+// no turn.
 const sceneCalls = (ran: string[]): AgentServerOptions["sceneCalls"] => ({
   handles: (input) => input.name === "save",
   run: (ctx) => {

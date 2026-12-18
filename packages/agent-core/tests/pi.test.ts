@@ -226,8 +226,7 @@ function brokerKeepingSystem() {
   return { url: `http://localhost:${server.port}/v1`, requests };
 }
 
-/** A Pi session on `runtime` with @5d-tech/agent-core's extensions, set up as
- * custom-harnesses.mdx tells an agent to. */
+/** A Pi session on `runtime` with @5d-tech/agent-core's extensions. */
 async function piSession(runtime: PiRuntime) {
   const cwd = mkdtempSync(join(tmpdir(), "axe-kit-cwd-"));
   const agentDir = mkdtempSync(join(tmpdir(), "axe-kit-pi-"));
