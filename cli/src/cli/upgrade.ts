@@ -3,6 +3,7 @@
 // with npm. Only the running file decides which it is (findKitRoot). Neither
 // path makes a request.
 
+import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { findKitRoot } from "./kit";
 
@@ -25,19 +26,28 @@ function tildePath(path: string, home: string): string {
 }
 
 /**
- * The steps to leave the kit: install from npm, then remove the link the kit
- * installer made, which is the path aex was started from.
+ * The steps to leave the kit. `rm` comes first, because `npm install --global`
+ * fails with EEXIST while the kit's link is in the way. It names the link aex
+ * was started from, and only when that is a link: run as the kit's own
+ * `aex.mjs`, `rm` would delete the kit's entry file, so the line is left out.
  */
 export function kitSwitchMessage(
   link: string,
-  home: string = homedir(),
+  options: { home?: string; isLink?: boolean } = {},
 ): string {
+  const { home = homedir(), isLink = true } = options;
   return [
     "the aex kit is deprecated. to switch to npm, run:",
-    "  npm i -g @5d-tech/aex-cli",
-    `  rm ${tildePath(link, home)}`,
     "",
-    "your login and sessions carry over",
+    ...(isLink ? [`  rm ${tildePath(link, home)}`] : []),
+    "  npm install --global @5d-tech/aex-cli",
+    "",
+    "then open a new terminal and run:",
+    "",
+    "  aex skills install",
+    "",
+    "your login, settings and sessions carry over.",
+    "keep ~/.aex: aex keeps your sessions and local memory there.",
   ].join("\n");
 }
 
@@ -55,5 +65,10 @@ export async function runUpgrade(
 ): Promise<UpgradeResult> {
   const { entry = process.argv[1], home } = options;
   if ((await findKitRoot(entry)) === undefined) return { status: "no-kit" };
-  return { status: "kit", message: kitSwitchMessage(entry ?? "aex", home) };
+  const link = entry ?? "aex";
+  const isLink = await lstat(link).then(
+    (info) => info.isSymbolicLink(),
+    () => false,
+  );
+  return { status: "kit", message: kitSwitchMessage(link, { home, isLink }) };
 }

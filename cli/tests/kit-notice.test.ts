@@ -13,7 +13,14 @@
 //   from, and exits 0.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_DEPRECATION_NOTICE } from "../src/cli/kitNotice";
@@ -110,22 +117,15 @@ describe("on a kit", () => {
     expect(run.stderr).toBe(`${KIT_DEPRECATION_NOTICE}\n`);
   });
 
-  test("upgrade prints the steps with the path it started from, exits 0, and sends nothing", async () => {
+  // Bun resolves a link in process.argv[1] and Node does not, so the link case
+  // (rm shown) is in upgrade.test.ts and the Node walkthrough, not here.
+  test("upgrade run as the kit's own aex.mjs leaves out rm, exits 0, and sends nothing", async () => {
     const run = await aex(kitEntry, ["upgrade"], {
       HOME: join(dir, "elsewhere"),
     });
     expect(run.code).toBe(0);
-    expect(run.stdout).toBe(
-      [
-        "the aex kit is deprecated. to switch to npm, run:",
-        "  npm i -g @5d-tech/aex-cli",
-        `  rm ${kitEntry}`,
-        "",
-        "your login and sessions carry over",
-        "",
-      ].join("\n"),
-    );
-    // The notice is for the other commands: upgrade shows the full steps.
+    expect(run.stdout).not.toContain("rm ");
+    expect(run.stdout).toContain("  npm install --global @5d-tech/aex-cli\n");
     expect(run.stderr).toBe("");
     expect(requests).toEqual([]);
   });
@@ -163,7 +163,7 @@ describe("on npm", () => {
     const run = await aex(npmEntry, ["upgrade"]);
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(
-      "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest\n",
+      "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest\n",
     );
     expect(run.stderr).toBe("");
     expect(requests).toEqual([]);

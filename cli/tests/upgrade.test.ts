@@ -40,44 +40,49 @@ async function npmEntry(): Promise<string> {
   return entry;
 }
 
-describe("on a kit", () => {
-  test("prints the steps to switch to npm, with the link to remove", async () => {
-    const entry = await kitEntry();
-    const result = await runUpgrade({ entry, home: "/home/ada" });
-    expect(result).toEqual({
-      status: "kit",
-      message: [
-        "the aex kit is deprecated. to switch to npm, run:",
-        "  npm i -g @5d-tech/aex-cli",
-        `  rm ${entry}`,
-        "",
-        "your login and sessions carry over",
-      ].join("\n"),
-    });
-  });
+/** The approved switch text; `rmLine` is empty when aex was not started from a link. */
+function switchText(rmLine: string): string {
+  return [
+    "the aex kit is deprecated. to switch to npm, run:",
+    "",
+    ...(rmLine ? [rmLine] : []),
+    "  npm install --global @5d-tech/aex-cli",
+    "",
+    "then open a new terminal and run:",
+    "",
+    "  aex skills install",
+    "",
+    "your login, settings and sessions carry over.",
+    "keep ~/.aex: aex keeps your sessions and local memory there.",
+  ].join("\n");
+}
 
-  test("the link is the path aex started from, not the kit's file", async () => {
+describe("on a kit", () => {
+  test("started from a link, prints the steps with rm of that link first", async () => {
     const entry = await kitEntry();
     const link = join(dir, "bin", "aex");
     await mkdir(join(dir, "bin"));
     await symlink(entry, link);
-    const result = await runUpgrade({ entry: link, home: "/home/ada" });
-    expect(result).toMatchObject({ status: "kit" });
-    expect(result.status === "kit" && result.message).toContain(`rm ${link}\n`);
+    const result = await runUpgrade({ entry: link, home: dir });
+    expect(result).toEqual({
+      status: "kit",
+      message: switchText("  rm ~/bin/aex"),
+    });
+  });
+
+  test("started as the kit's own aex.mjs, leaves out rm so it cannot delete the entry file", async () => {
+    const entry = await kitEntry();
+    const result = await runUpgrade({ entry, home: "/home/ada" });
+    expect(result).toEqual({ status: "kit", message: switchText("") });
+    expect(result.status === "kit" && result.message).not.toContain("rm ");
   });
 
   test("shows the home folder as ~", () => {
-    expect(kitSwitchMessage("/home/ada/.local/bin/aex", "/home/ada")).toBe(
-      [
-        "the aex kit is deprecated. to switch to npm, run:",
-        "  npm i -g @5d-tech/aex-cli",
-        "  rm ~/.local/bin/aex",
-        "",
-        "your login and sessions carry over",
-      ].join("\n"),
-    );
+    expect(
+      kitSwitchMessage("/home/ada/.local/bin/aex", { home: "/home/ada" }),
+    ).toBe(switchText("  rm ~/.local/bin/aex"));
     // A sibling folder with the same prefix is not the home folder.
-    expect(kitSwitchMessage("/home/adam/aex", "/home/ada")).toContain(
+    expect(kitSwitchMessage("/home/adam/aex", { home: "/home/ada" })).toContain(
       "rm /home/adam/aex\n",
     );
   });
