@@ -7,9 +7,11 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -177,6 +179,24 @@ test("stageBundle rejects a missing path", async () => {
   await expect(stageBundle(join(workDir, "nope"))).rejects.toThrow(
     /No such bundle or directory/,
   );
+});
+
+test("stageBundle keeps the real error when stat fails for a reason other than a missing path", async () => {
+  const loop = join(workDir, "loop");
+  await symlink("loop", loop);
+  const before = new Set(
+    (await readdir(tmpdir())).filter((n) => n.startsWith("aex-run-")),
+  );
+  const err = await stageBundle(loop).then(
+    () => undefined,
+    (e: NodeJS.ErrnoException) => e,
+  );
+  expect(err?.code).toBe("ELOOP");
+  expect(err?.message).not.toContain("No such bundle");
+  const leaked = (await readdir(tmpdir())).filter(
+    (n) => n.startsWith("aex-run-") && !before.has(n),
+  );
+  expect(leaked).toEqual([]);
 });
 
 test("stageBundle rejects a remote URL", async () => {
