@@ -90,9 +90,7 @@ guard.
 ## Configuration files
 
 `aex` keeps its config and credentials in `$XDG_CONFIG_HOME/aex` (default
-`~/.config/aex`), the remote agent cache in `$XDG_CACHE_HOME/aex/bundles`, and
-the last update check (`src/cli/updateCheck.ts`) in
-`$XDG_CACHE_HOME/aex/update-check.json`.
+`~/.config/aex`) and the remote agent cache in `$XDG_CACHE_HOME/aex/bundles`.
 `src/cli/configHome.ts` owns the config directory and the one-time copy from
 `~/.config/silver`, which earlier versions used. Every read or write of a
 file in that directory calls `prepareConfigDir()` first. Tests set

@@ -1,25 +1,15 @@
-// `aex upgrade`: replaces the installed aex kit with the platform's current
-// one. It asks the platform for the kit's version (HEAD), stops when that is
-// the installed version, and otherwise downloads the zip, unzips it with the
-// system `unzip` (the kit is made with `zip`), and runs the kit's own
-// `install.sh` in the foreground. Calls carry the `aex login` access token as
-// a bearer; a 401 gets one forced refresh and one retry.
+// `aex upgrade`. The aex kit is deprecated, so on a kit it prints the steps to
+// switch to npm and downloads nothing; on an npm install it says how to update
+// with npm. Only the running file decides which it is (findKitRoot). Neither
+// path makes a request.
 
-import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { isTokenSafePlatformUrl } from "./hostLocal";
-import { findKitRoot, KIT_VERSION, readKitVersion } from "./kit";
-import { getAccessToken } from "./rpcClient";
+import { homedir } from "node:os";
+import { findKitRoot } from "./kit";
 
-/** What `runUpgrade` did. */
+/** What `runUpgrade` found. */
 export type UpgradeResult =
-  | {
-      status: "up-to-date" | "installed";
-      /** The kit version now installed. */
-      version: string;
-    }
+  // Running from a kit: `message` holds the steps to switch to npm.
+  | { status: "kit"; message: string }
   // Not running from a kit: this aex came from npm, which `npm install --global` updates.
   | { status: "no-kit" };
 
@@ -27,115 +17,43 @@ export type UpgradeResult =
 export const NPM_UPDATE_MESSAGE =
   "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest";
 
-/** Where `runUpgrade` looks and talks. */
-export interface UpgradeOptions {
-  platformUrl: string;
-  /** Passed on to the installer. */
-  env?: Readonly<Record<string, string | undefined>>;
-  /** The running aex, which decides whether this is a kit. */
-  entry?: string;
-  fetchImpl?: typeof fetch;
-}
-
-/** Runs a program with inherited stdio; rejects when it fails. */
-function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
-  return new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: "inherit", env });
-    child.on("error", (error) =>
-      reject(new Error(`could not run ${command}: ${error.message}`)),
-    );
-    child.on("close", (code) =>
-      code === 0
-        ? resolve()
-        : reject(new Error(`${command} exited with status ${code}`)),
-    );
-  });
+/** Shows `path` with `~` for the home folder, as a person would type it. */
+function tildePath(path: string, home: string): string {
+  return home !== "" && path.startsWith(`${home}/`)
+    ? `~${path.slice(home.length)}`
+    : path;
 }
 
 /**
- * Upgrades the kit this aex runs from. Returns `no-kit` when it runs from
- * none (an npm install). Throws an error whose message says what to do when
- * there is no login or the platform cannot serve a kit.
+ * The steps to leave the kit: install from npm, then remove the link the kit
+ * installer made, which is the path aex was started from.
  */
+export function kitSwitchMessage(
+  link: string,
+  home: string = homedir(),
+): string {
+  return [
+    "the aex kit is deprecated. to switch to npm, run:",
+    "  npm i -g @5d-tech/aex-cli",
+    `  rm ${tildePath(link, home)}`,
+    "",
+    "your login and sessions carry over",
+  ].join("\n");
+}
+
+/** Where `runUpgrade` looks. */
+export interface UpgradeOptions {
+  /** The running aex, which decides whether this is a kit. */
+  entry?: string;
+  /** The home folder, shown as `~` in the link. */
+  home?: string;
+}
+
+/** Says whether this aex runs from a kit, and if so how to switch to npm. */
 export async function runUpgrade(
-  options: UpgradeOptions,
+  options: UpgradeOptions = {},
 ): Promise<UpgradeResult> {
-  const {
-    platformUrl,
-    env = process.env,
-    fetchImpl = fetch,
-    entry = process.argv[1],
-  } = options;
-  // Before any token is read or request sent: a bearer and an installer
-  // download must not cross plain text.
-  if (!isTokenSafePlatformUrl(platformUrl)) {
-    throw new Error(
-      `${platformUrl} is not https: aex upgrade only talks to an https platform (or one on this machine)`,
-    );
-  }
-  const kitRoot = await findKitRoot(entry);
-  if (kitRoot === undefined) return { status: "no-kit" };
-  const installed = await readKitVersion(kitRoot);
-  const url = `${platformUrl}/aex/kit/download`;
-
-  /** Sends one request with the bearer; a 401 refreshes once and retries. */
-  const send = async (method: "HEAD" | "GET"): Promise<Response> => {
-    for (const force of [false, true]) {
-      const token = await getAccessToken(platformUrl, { force, fetchImpl });
-      let response: Response;
-      try {
-        response = await fetchImpl(url, {
-          method,
-          redirect: "manual",
-          headers: { authorization: `Bearer ${token}` },
-        });
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new Error(`could not reach ${platformUrl}: ${reason}`);
-      }
-      if (response.status !== 401) return response;
-      await response.body?.cancel();
-    }
-    throw new Error("the platform rejected your login — run `aex login`");
-  };
-
-  const head = await send("HEAD");
-  if (head.status >= 300 && head.status < 400) {
-    throw new Error(
-      "the platform sent the kit download to its sign-in page — run `aex login`",
-    );
-  }
-  if (head.status === 503) {
-    throw new Error("the platform has no kit release to download yet (503)");
-  }
-  if (head.status !== 200) {
-    throw new Error(`the kit download answered status ${head.status}`);
-  }
-  const version = head.headers.get("x-aex-kit-version") ?? "";
-  if (!KIT_VERSION.test(version)) {
-    throw new Error(
-      "the platform sent no valid X-Aex-Kit-Version; not installing",
-    );
-  }
-  if (version === installed) return { status: "up-to-date", version };
-
-  const work = await mkdtemp(join(tmpdir(), "aex-upgrade-"));
-  try {
-    const get = await send("GET");
-    if (get.status !== 200) {
-      await get.body?.cancel();
-      throw new Error(`the kit download answered status ${get.status}`);
-    }
-    const zip = join(work, `aex-kit-${version}.zip`);
-    await writeFile(zip, Buffer.from(await get.arrayBuffer()));
-    const unpacked = join(work, "unpacked");
-    // The installer replaces $AEX_HOME (default ~/.aex). Point it at the kit
-    // whose VERSION was compared: the one this aex runs from.
-    const childEnv = { ...process.env, ...env, AEX_HOME: kitRoot };
-    await run("unzip", ["-q", zip, "-d", unpacked], childEnv);
-    await run("bash", [join(unpacked, "aex-kit", "install.sh")], childEnv);
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
-  return { status: "installed", version };
+  const { entry = process.argv[1], home } = options;
+  if ((await findKitRoot(entry)) === undefined) return { status: "no-kit" };
+  return { status: "kit", message: kitSwitchMessage(entry ?? "aex", home) };
 }

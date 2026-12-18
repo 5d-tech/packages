@@ -1,7 +1,5 @@
 // Whether a URL names this machine (loopback or the `0.0.0.0` wildcard).
-// Shared by `aex run` (a guest cannot reach it), by `aex upgrade` (the only
-// plain-http platform it sends a login token to), and by the update notice
-// (the only plain-http platform it asks).
+// Used by `aex run`, which a guest cannot reach it from.
 
 /**
  * True when `apiUrl`'s host is a host-local address — loopback (`localhost`,
@@ -25,20 +23,5 @@ export function isHostLocalUrl(apiUrl: string): boolean {
     normalized === "127.0.0.1" ||
     normalized === "::1" ||
     normalized === "0.0.0.0"
-  );
-}
-
-/**
- * True when aex may send an `aex login` token to `platformUrl`: an https
- * URL, or plain http on this machine. `URL.protocol` is lowercase, so
- * `HTTPS://` passes; a URL that does not parse fails.
- */
-export function isTokenSafePlatformUrl(platformUrl: string): boolean {
-  const protocol = URL.canParse(platformUrl)
-    ? new URL(platformUrl).protocol
-    : "";
-  return (
-    protocol === "https:" ||
-    (protocol === "http:" && isHostLocalUrl(platformUrl))
   );
 }
