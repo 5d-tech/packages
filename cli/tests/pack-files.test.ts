@@ -21,7 +21,11 @@ import { runPack } from "../src/cli/pack";
 let workDir: string;
 let sourceDir: string;
 
-/** Writes the manifest with the given extra keys on top of the fixture identity. */
+/**
+ * Writes the manifest with the given extra keys on top of the fixture identity.
+ * The default entrypoint names no bundle file, so a pack that is not about the
+ * entrypoint gets no unbuilt-entrypoint warning.
+ */
 async function writeManifest(
   extra: Partial<AgentManifestInput>,
 ): Promise<void> {
@@ -31,7 +35,7 @@ async function writeManifest(
       name: "test-agent",
       version: "0.1.0",
       manifestVersion: 1,
-      entrypoint: "bun agent.js",
+      entrypoint: "true",
       ...extra,
     })}\n`,
   );
@@ -171,7 +175,7 @@ test("an allowlist may drop prompts and skills: only manifest references are che
 });
 
 test("an empty files list warns and packs only agent.json", async () => {
-  await writeManifest({ entrypoint: "./elsewhere", files: [] });
+  await writeManifest({ files: [] });
   const result = await runPack({
     sourceDir,
     outputPath: join(workDir, "agent.axe"),

@@ -7,13 +7,14 @@
 // the bytes and returns what the pack report in `pack-report.ts` needs.
 
 import { randomUUID } from "node:crypto";
-import { rename, rm, writeFile } from "node:fs/promises";
+import { rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   agentFileName,
   packDirectory,
   type WalkDecision,
 } from "@axe-protocol/core";
+import { missingEntrypointFiles } from "./entrypointFiles";
 
 export interface PackCommandOptions {
   sourceDir: string;
@@ -52,8 +53,39 @@ export async function runPack(opts: PackCommandOptions): Promise<PackResult> {
     bundleVersion: packed.manifest.version,
     files: packed.manifest.files,
     decisions: packed.decisions,
-    warnings: packed.warnings,
+    warnings: [
+      ...packed.warnings,
+      ...(await entrypointWarnings(opts.sourceDir, packed)),
+    ],
   };
+}
+
+/**
+ * One warning per file that `entrypoint` runs and the bundle does not hold:
+ * the agent cannot start without it, and `aex publish` refuses the bundle.
+ * Pack still writes the file: it is a warning, not an error. A file that is
+ * not on disk has not been built; one that is on disk was left out by `files`.
+ */
+async function entrypointWarnings(
+  sourceDir: string,
+  packed: Awaited<ReturnType<typeof packDirectory>>,
+): Promise<string[]> {
+  const included = packed.decisions
+    .filter((decision) => decision.kind === "included")
+    .map((decision) => decision.path);
+  const warnings: string[] = [];
+  for (const path of missingEntrypointFiles(packed.manifest, included)) {
+    const onDisk = await stat(join(sourceDir, path)).then(
+      () => true,
+      () => false,
+    );
+    warnings.push(
+      onDisk
+        ? `agent.json: files leaves out ${path}, which entrypoint runs; add it to files`
+        : `${path} isn't built yet — run npm run build, then pack again`,
+    );
+  }
+  return warnings;
 }
 
 /**
