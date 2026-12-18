@@ -209,7 +209,8 @@ aex pack ./my-agent            # writes ./my-agent.axe
 
 Checks an agent file: the archive is well formed, it stays within the size
 limits, and the SHA-256 of every file matches `ai.lock.json`. `<bundle>` is a
-local path or an `http(s)://` URL.
+local path or an `http(s)://` URL. Give it the `.axe` file, not the agent
+folder; for a folder it tells you to run `aex pack` first.
 
 This is an integrity check, not a signature check: a person who changes a
 file can also change the lockfile. Agent files are not signed today.

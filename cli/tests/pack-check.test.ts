@@ -410,3 +410,22 @@ test("check accepts an already-published bundle whose summary is over the cap", 
   const checked = await runCheck({ bundlePath: path });
   expect(checked.bundleName).toBe("fixture-agent");
 });
+
+test("check of a folder tells the person to pack first", async () => {
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    `${sourceDir} is a folder — run aex pack ${sourceDir}, then check test-agent.axe`,
+  );
+});
+
+test("check of a folder without agent.json says so", async () => {
+  await rm(join(sourceDir, "agent.json"));
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    `${sourceDir} is a folder with no readable agent.json — check an .axe file`,
+  );
+});
+
+test("check of a missing path still reports the file error", async () => {
+  await expect(
+    runCheck({ bundlePath: join(workDir, "nope.axe") }),
+  ).rejects.toThrow(/ENOENT/);
+});

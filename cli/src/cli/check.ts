@@ -11,10 +11,15 @@
 // random-access source: a local file is checked with bounded memory; a remote
 // `http(s)://` bundle is downloaded and checked in memory.
 
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
+  agentFileName,
   fileSource,
   manifestWarnings,
   memorySource,
+  parseManifest,
+  RESERVED_FILES,
   validateBundle,
 } from "@axe-protocol/core";
 import { formatBundleIssueLines } from "./bundleIssues";
@@ -34,13 +39,39 @@ export interface CheckResult {
 }
 
 /**
+ * The message for a folder given where an agent file belongs. It names the file
+ * `aex pack <dir>` writes (`agentFileName` of the manifest's name, as in
+ * `runPack`), or says the folder has no readable `agent.json`.
+ */
+async function folderMessage(dir: string): Promise<string> {
+  try {
+    const manifest = parseManifest(
+      await readFile(join(dir, RESERVED_FILES.manifest), "utf8"),
+    );
+    return `${dir} is a folder — run aex pack ${dir}, then check ${agentFileName(manifest.name)}`;
+  } catch {
+    return `${dir} is a folder with no readable ${RESERVED_FILES.manifest} — check an .axe file`;
+  }
+}
+
+/**
  * Validates the bundle at `opts.bundlePath`. Throws with every issue when it
  * fails; returns its identity and any non-fatal manifest warnings.
  */
 export async function runCheck(
   opts: CheckCommandOptions,
 ): Promise<CheckResult> {
-  const source = isRemoteUrl(opts.bundlePath)
+  const remote = isRemoteUrl(opts.bundlePath);
+  if (
+    !remote &&
+    (await stat(opts.bundlePath).then(
+      (s) => s.isDirectory(),
+      () => false,
+    ))
+  ) {
+    throw new Error(await folderMessage(opts.bundlePath));
+  }
+  const source = remote
     ? memorySource(await loadBundleBytes(opts.bundlePath))
     : fileSource(opts.bundlePath);
 
