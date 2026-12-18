@@ -255,6 +255,30 @@ describe("kitUpdateNotice", () => {
     expect(fake.heads).toBe(0);
   });
 
+  test("an npm aex with AEX_HOME at a kit gets no notice", async () => {
+    await login();
+    const npm = join(dir, "npm", "dist", "aex.mjs");
+    await mkdir(dirname(npm), { recursive: true });
+    await writeFile(npm, "");
+    entry = npm;
+    const previous = process.env.AEX_HOME;
+    process.env.AEX_HOME = kit;
+    try {
+      expect(
+        await kitUpdateNotice({
+          platformUrl: platform,
+          env: { ...env, AEX_HOME: kit },
+          entry,
+          now: () => start,
+        }),
+      ).toBeUndefined();
+    } finally {
+      if (previous === undefined) delete process.env.AEX_HOME;
+      else process.env.AEX_HOME = previous;
+    }
+    expect(fake.heads).toBe(0);
+  });
+
   test("plain http to another machine is never asked", async () => {
     expect(await check(start, "http://platform.example")).toBeUndefined();
   });
