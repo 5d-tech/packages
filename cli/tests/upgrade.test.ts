@@ -57,7 +57,7 @@ import {
   sessionFolders,
   writeSessionMeta,
 } from "../src/cli/sessionFolders";
-import { runUpgrade } from "../src/cli/upgrade";
+import { NPM_UPDATE_MESSAGE, runUpgrade } from "../src/cli/upgrade";
 
 import { rememberingTurn } from "./rememberingTurn";
 
@@ -669,14 +669,19 @@ describe("the faults that stay faults", () => {
     );
   });
 
-  test("no installed kit says how to install one", async () => {
+  test("no installed kit (an npm install) says how to update with npm", async () => {
     await login();
-    await expect(
-      runUpgrade({
-        platformUrl: platform,
-        env: { AEX_HOME: join(dir, "nowhere") },
-      }),
-    ).rejects.toThrow("no aex kit found");
+    const sent: string[] = [];
+    const result = await runUpgrade({
+      platformUrl: platform,
+      env: { AEX_HOME: join(dir, "nowhere") },
+      fetchImpl: recordingFetch(sent),
+    });
+    expect(result).toEqual({ status: "no-kit" });
+    expect(NPM_UPDATE_MESSAGE).toBe(
+      "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest",
+    );
+    expect(sent).toEqual([]);
     expect(fake.requests).toEqual([]);
   });
 });

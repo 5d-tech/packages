@@ -131,7 +131,14 @@ versions this aex pins. Where you create the agent determines how it builds.
 
 ### `aex upgrade`
 
-Asks the platform (`--platform`, else the configured one) for the current kit
+`aex upgrade` updates the aex kit. An aex installed with npm has no kit, so it
+prints how to update with npm and exits 0, without calling the platform:
+
+```
+npm i -g @5d-tech/aex-cli@latest
+```
+
+With a kit, it asks the platform (`--platform`, else the configured one) for the current kit
 version with your `aex login` token. When it is the installed version, it
 says so and stops. Otherwise it downloads the kit zip, unzips it with the
 system `unzip`, and runs the incoming kit's `install.sh`.

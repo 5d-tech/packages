@@ -14,11 +14,18 @@ import { findKitRoot, KIT_VERSION, readKitVersion } from "./kit";
 import { getAccessToken } from "./rpcClient";
 
 /** What `runUpgrade` did. */
-export interface UpgradeResult {
-  status: "up-to-date" | "installed";
-  /** The kit version now installed. */
-  version: string;
-}
+export type UpgradeResult =
+  | {
+      status: "up-to-date" | "installed";
+      /** The kit version now installed. */
+      version: string;
+    }
+  // No kit: this aex came from npm, which `npm i -g` updates.
+  | { status: "no-kit" };
+
+/** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
+export const NPM_UPDATE_MESSAGE =
+  "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest";
 
 /** Where `runUpgrade` looks and talks. */
 export interface UpgradeOptions {
@@ -44,8 +51,9 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 }
 
 /**
- * Upgrades the installed kit. Throws an error whose message says what to do
- * when there is no kit, no login, or the platform cannot serve a kit.
+ * Upgrades the installed kit. Returns `no-kit` when there is none (an npm
+ * install). Throws an error whose message says what to do when there is no
+ * login or the platform cannot serve a kit.
  */
 export async function runUpgrade(
   options: UpgradeOptions,
@@ -60,9 +68,7 @@ export async function runUpgrade(
   }
   const kitRoot = await findKitRoot(env);
   if (kitRoot === undefined) {
-    throw new Error(
-      "no aex kit found: install it, or set AEX_HOME to its folder",
-    );
+    return { status: "no-kit" };
   }
   // install.sh replaces this folder, so it must be a kit: findKitRoot checks
   // only for the aex/ folder.

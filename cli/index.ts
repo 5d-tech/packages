@@ -63,7 +63,7 @@ import {
 } from "./src/cli/sessionsCommand";
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
 import { kitUpdateNotice, wantsUpdateNotice } from "./src/cli/updateCheck";
-import { runUpgrade } from "./src/cli/upgrade";
+import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
@@ -653,11 +653,15 @@ program
       const result = await runUpgrade({
         platformUrl: await resolvePlatformUrl(opts.platform),
       });
-      console.log(
-        result.status === "up-to-date"
-          ? `the aex kit is up to date (${result.version})`
-          : "run `aex sdk update` in each agent to take the new SDK",
-      );
+      if (result.status === "no-kit") {
+        console.log(NPM_UPDATE_MESSAGE);
+      } else {
+        console.log(
+          result.status === "up-to-date"
+            ? `the aex kit is up to date (${result.version})`
+            : "run `aex sdk update` in each agent to take the new SDK",
+        );
+      }
     } catch (err) {
       console.error(formatCliError("upgrade", cliErrorMessage(err)));
       process.exit(1);
