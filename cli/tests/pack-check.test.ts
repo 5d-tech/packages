@@ -465,6 +465,26 @@ test("check of a missing path gives run's sentence", async () => {
   );
 });
 
+test("check keeps the real error when stat fails for a reason other than a missing path", async () => {
+  // A symlink that points at itself makes stat fail with ELOOP on every OS,
+  // without needing root-only permission tricks.
+  const loop = join(workDir, "loop");
+  await symlink(loop, loop);
+  const err = await runCheck({ bundlePath: loop }).then(
+    () => undefined,
+    (e) => e,
+  );
+  expect(err).toMatchObject({ code: "ELOOP" });
+  expect(err.message).not.toContain("No such bundle");
+});
+
+test("check of a path under a regular file is still a missing path", async () => {
+  const under = join(sourceDir, "SOUL.md", "x");
+  await expect(runCheck({ bundlePath: under })).rejects.toThrow(
+    `No such bundle or directory: ${under}`,
+  );
+});
+
 test("check of a folder whose entrypoint is not packed is refused as run refuses it", async () => {
   await writeFile(
     join(sourceDir, "agent.json"),

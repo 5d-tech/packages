@@ -46,9 +46,14 @@ export async function runCheck(
   opts: CheckCommandOptions,
 ): Promise<CheckResult> {
   const remote = isRemoteUrl(opts.bundlePath);
+  // Only a missing path gets the "No such bundle" sentence; any other failure
+  // (EACCES, ELOOP, ...) keeps its own message so the cause is not hidden.
   const info = remote
     ? undefined
-    : await stat(opts.bundlePath).catch(() => undefined);
+    : await stat(opts.bundlePath).catch((err: NodeJS.ErrnoException) => {
+        if (err.code === "ENOENT" || err.code === "ENOTDIR") return undefined;
+        throw err;
+      });
   if (!remote && !info) throw new Error(noSuchBundleMessage(opts.bundlePath));
   const isFolder = info?.isDirectory() === true;
   // Nothing is written for a folder.
