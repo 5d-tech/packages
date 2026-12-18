@@ -631,8 +631,8 @@ index API that Agency serves. The default index is `https://app.agency`.
   any machine, and you paste the login code that the page shows. A login
   also sets the `platform` config value to that index. After sign-in it
   shows your welcome credit when you have not spent any of it. The notice
-  also links the builder Discord and points to the invite link that a
-  `--public` or `--open` publish gives.
+  then says that a `--public` or `--open` publish gives an invite link, and
+  links the builder Discord.
 - `aex` refreshes its short-lived access token by itself. The refresh token
   changes on each refresh; when a used refresh token is sent again, the
   index ends the login, and you must run `aex login` again.
