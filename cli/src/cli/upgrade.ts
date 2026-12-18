@@ -6,7 +6,7 @@
 // a bearer; a 401 gets one forced refresh and one retry.
 
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTokenSafePlatformUrl } from "./hostLocal";
@@ -20,31 +20,20 @@ export type UpgradeResult =
       /** The kit version now installed. */
       version: string;
     }
-  // No kit: this aex came from npm, which `npm i -g` updates.
-  | { status: "no-kit" }
-  // $AEX_HOME names a folder that holds no kit (the path as given).
-  | { status: "aex-home-no-kit"; path: string };
+  // Not running from a kit: this aex came from npm, which `npm i -g` updates.
+  | { status: "no-kit" };
 
 /** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
 export const NPM_UPDATE_MESSAGE =
   "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest";
 
-/** What `aex upgrade` prints to stderr when $AEX_HOME is set but holds no kit. */
-export function aexHomeNoKitMessage(path: string): string {
-  return `AEX_HOME is set to ${path}, but there's no aex kit there.
-
-the aex kit is deprecated. to switch to npm, run:
-  unset AEX_HOME
-  npm i -g @5d-tech/aex-cli
-
-then remove AEX_HOME from your shell profile (~/.zshrc or similar)`;
-}
-
 /** Where `runUpgrade` looks and talks. */
 export interface UpgradeOptions {
   platformUrl: string;
-  /** Finds the kit (`$AEX_HOME`) and is passed on to the installer. */
+  /** Passed on to the installer. */
   env?: Readonly<Record<string, string | undefined>>;
+  /** The running aex, which decides whether this is a kit. */
+  entry?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -64,14 +53,19 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 }
 
 /**
- * Upgrades the installed kit. Returns `no-kit` when there is none (an npm
- * install). Throws an error whose message says what to do when there is no
+ * Upgrades the kit this aex runs from. Returns `no-kit` when it runs from
+ * none (an npm install). Throws an error whose message says what to do when there is no
  * login or the platform cannot serve a kit.
  */
 export async function runUpgrade(
   options: UpgradeOptions,
 ): Promise<UpgradeResult> {
-  const { platformUrl, env = process.env, fetchImpl = fetch } = options;
+  const {
+    platformUrl,
+    env = process.env,
+    fetchImpl = fetch,
+    entry = process.argv[1],
+  } = options;
   // Before any token is read or request sent: a bearer and an installer
   // download must not cross plain text.
   if (!isTokenSafePlatformUrl(platformUrl)) {
@@ -79,22 +73,8 @@ export async function runUpgrade(
       `${platformUrl} is not https: aex upgrade only talks to an https platform (or one on this machine)`,
     );
   }
-  const kitRoot = await findKitRoot(env);
-  if (kitRoot === undefined) {
-    const home = env.AEX_HOME;
-    return home?.trim()
-      ? { status: "aex-home-no-kit", path: home }
-      : { status: "no-kit" };
-  }
-  // install.sh replaces this folder, so it must be a kit: findKitRoot checks
-  // only for the aex/ folder.
-  if (
-    !(await stat(join(kitRoot, "aex", "aex.mjs")).catch(() => null))?.isFile()
-  ) {
-    throw new Error(
-      `${kitRoot} has no aex/aex.mjs, so it is not an aex kit; not replacing it`,
-    );
-  }
+  const kitRoot = await findKitRoot(entry);
+  if (kitRoot === undefined) return { status: "no-kit" };
   const installed = await readKitVersion(kitRoot);
   const url = `${platformUrl}/aex/kit/download`;
 
@@ -150,8 +130,7 @@ export async function runUpgrade(
     await writeFile(zip, Buffer.from(await get.arrayBuffer()));
     const unpacked = join(work, "unpacked");
     // The installer replaces $AEX_HOME (default ~/.aex). Point it at the kit
-    // whose VERSION was compared, which `findKitRoot` may have found from
-    // the running aex rather than from AEX_HOME.
+    // whose VERSION was compared: the one this aex runs from.
     const childEnv = { ...process.env, ...env, AEX_HOME: kitRoot };
     await run("unzip", ["-q", zip, "-d", unpacked], childEnv);
     await run("bash", [join(unpacked, "aex-kit", "install.sh")], childEnv);

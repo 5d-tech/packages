@@ -28,7 +28,7 @@ from npm, run `npm install --global @5d-tech/aex-cli`. For interactive scenes, r
 
 You can also use the kit or build from source.
 
-- **The aex kit**, for agent authors: one folder at `$AEX_HOME` (default
+- **The aex kit**, for agent authors: one folder (default
   `~/.aex`) with `aex`, the specs, the guides and the build-agent skill. Its installer needs only Node 22 and npm. See
   [kit/README.md](../kit/README.md).
 - **A clone of [5d-tech/packages](https://github.com/5d-tech/packages)**, to
@@ -133,16 +133,14 @@ versions this aex pins. Where you create the agent determines how it builds.
 
 ### `aex upgrade`
 
-`aex upgrade` updates the aex kit. An aex installed with npm has no kit, so it
-prints how to update with npm and exits 0, without calling the platform:
+`aex upgrade` updates the aex kit. Only an aex that runs from a kit's own
+`aex/aex.mjs` is a kit; `AEX_HOME` does not make it one. An aex installed with
+npm has no kit, so it prints how to update with npm and exits 0, without
+calling the platform:
 
 ```
 npm i -g @5d-tech/aex-cli@latest
 ```
-
-If `AEX_HOME` is set to a folder with no kit, it says so on stderr, explains
-how to switch to npm (unset `AEX_HOME`, then `npm i -g @5d-tech/aex-cli`) and
-exits 1.
 
 With a kit, it asks the platform (`--platform`, else the configured one) for
 the current kit version with your `aex login` token. When it is the installed
@@ -170,8 +168,8 @@ is set. `aex --version` prints the installed kit's version after the CLI's.
 
 Serves the docs site on `127.0.0.1` (port 4790, or any free port) and opens
 it in the browser, with no network and no sign-in. It serves the static
-export of the docs site in 5d-tech/protocols: the aex kit's
-`$AEX_HOME/docs/out`, or, in a clone of 5d-tech/packages, the one
+export of the docs site in 5d-tech/protocols: the `docs/out` of the aex kit
+this aex runs from, or, in a clone of 5d-tech/packages, the one
 `bun run build` in `vendor/protocols/docs/` writes. `--port <n>` picks the
 port, and `--no-open` only prints the URL. Ctrl+C stops it. With no docs
 build, as on an npm install, it opens the hosted docs at

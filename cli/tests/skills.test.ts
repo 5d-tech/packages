@@ -20,13 +20,22 @@ import { installSkills } from "../src/cli/skills";
 let dir: string;
 let home: string;
 let kit: string;
+let kitEntry: string;
+let npm: string;
+let npmEntry: string;
 
 beforeEach(async () => {
   dir = await realpath(await mkdtemp(join(tmpdir(), "aex-skills-")));
   home = join(dir, "home");
   kit = join(dir, "kit");
+  kitEntry = join(kit, "aex", "aex.mjs");
+  npm = join(dir, "npm");
+  npmEntry = join(npm, "dist", "aex.mjs");
   await mkdir(home);
   await mkdir(join(kit, "aex"), { recursive: true });
+  await writeFile(join(kit, "aex", "aex.mjs"), "");
+  await mkdir(join(npm, "dist"), { recursive: true });
+  await writeFile(join(npm, "dist", "aex.mjs"), "");
   await mkdir(join(kit, ".agents/skills/build-agent"), { recursive: true });
   await writeFile(join(kit, ".agents/skills/build-agent/SKILL.md"), "kit");
 });
@@ -41,7 +50,7 @@ const dests = (): [string, string] => [
 ];
 
 test("a kit is the source when there is one", async () => {
-  const report = await installSkills({ home, env: { AEX_HOME: kit } });
+  const report = await installSkills({ home, entry: kitEntry });
   expect(report.kind).toBe("kit");
   expect(report.source).toBe(join(kit, ".agents/skills/build-agent"));
   expect(report.links.map((l) => l.action)).toEqual(["linked", "linked"]);
@@ -58,10 +67,7 @@ const submoduleSkill = join(
 test.skipIf(!existsSync(submoduleSkill))(
   "without a kit the npm copy is the source",
   async () => {
-    const report = await installSkills({
-      home,
-      env: { AEX_HOME: join(dir, "none") },
-    });
+    const report = await installSkills({ home, entry: npmEntry });
     expect(report.kind).toBe("npm");
     expect(report.source).toMatch(/build-agent$/);
     expect(await lstat(join(report.source, "SKILL.md"))).toBeTruthy();
@@ -72,14 +78,14 @@ test.skipIf(!existsSync(submoduleSkill))(
 test("an old link is replaced", async () => {
   await mkdir(join(home, ".claude/skills"), { recursive: true });
   await symlink(dir, dests()[0]);
-  const report = await installSkills({ home, env: { AEX_HOME: kit } });
+  const report = await installSkills({ home, entry: kitEntry });
   expect(report.links.map((l) => l.action)).toEqual(["replaced", "linked"]);
   expect(await readlink(dests()[0])).toBe(report.source);
 });
 
 test("a real folder is skipped and named", async () => {
   await mkdir(dests()[1], { recursive: true });
-  const report = await installSkills({ home, env: { AEX_HOME: kit } });
+  const report = await installSkills({ home, entry: kitEntry });
   expect(report.links.map((l) => l.action)).toEqual(["linked", "skipped"]);
   expect(report.links[1]?.note).toContain(dests()[1]);
   expect((await lstat(dests()[1])).isSymbolicLink()).toBe(false);
@@ -87,7 +93,7 @@ test("a real folder is skipped and named", async () => {
 
 test("a source without SKILL.md is an error and links nothing", async () => {
   await rm(join(kit, ".agents/skills/build-agent/SKILL.md"));
-  await expect(installSkills({ home, env: { AEX_HOME: kit } })).rejects.toThrow(
+  await expect(installSkills({ home, entry: kitEntry })).rejects.toThrow(
     "The build-agent skill is missing",
   );
   expect(await lstat(join(home, ".claude")).catch(() => null)).toBeNull();
@@ -96,10 +102,27 @@ test("a source without SKILL.md is an error and links nothing", async () => {
 test("--dry-run reports and changes nothing", async () => {
   const report = await installSkills({
     home,
-    env: { AEX_HOME: kit },
+    entry: kitEntry,
     dryRun: true,
   });
   expect(report.links.map((l) => l.action)).toEqual(["linked", "linked"]);
   expect(await lstat(join(home, ".claude")).catch(() => null)).toBeNull();
   expect(await lstat(join(home, ".agents")).catch(() => null)).toBeNull();
+});
+
+test("an npm aex ignores a kit named by AEX_HOME", async () => {
+  const previous = process.env.AEX_HOME;
+  process.env.AEX_HOME = kit;
+  try {
+    const report = await installSkills({
+      home,
+      entry: npmEntry,
+      dryRun: true,
+    });
+    expect(report.kind).toBe("npm");
+    expect(report.source).not.toBe(join(kit, ".agents/skills/build-agent"));
+  } finally {
+    if (previous === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = previous;
+  }
 });

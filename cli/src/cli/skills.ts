@@ -36,15 +36,10 @@ const npmSkill = fileURLToPath(
  * reported as skipped. With `dryRun`, nothing is changed.
  */
 export async function installSkills(
-  opts: {
-    home?: string;
-    env?: Readonly<Record<string, string | undefined>>;
-    entry?: string;
-    dryRun?: boolean;
-  } = {},
+  opts: { home?: string; entry?: string; dryRun?: boolean } = {},
 ): Promise<SkillsReport> {
   const home = opts.home ?? homedir();
-  const kitRoot = await findKitRoot(opts.env ?? process.env, opts.entry);
+  const kitRoot = await findKitRoot(opts.entry);
   const kind: SkillSourceKind = kitRoot ? "kit" : "npm";
   const source = kitRoot
     ? join(kitRoot, ".agents/skills/build-agent")
