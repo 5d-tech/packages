@@ -1,6 +1,9 @@
 // `aex docs`: the static docs export served on loopback, the way the hosted
 // site serves it (trailing slashes, page folders, a 404 page), and never a
-// file outside the export.
+// file outside the export. `runDocs` is tested with fakes for the build lookup,
+// the browser opener and the log: with no build (an npm install) it prints
+// `opening the docs: https://dev.app.agency/docs` and opens that URL; with a
+// build it serves it on loopback and opens the local URL.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,8 +13,10 @@ import { join } from "node:path";
 import {
   createDocsServer,
   findDocsDir,
+  HOSTED_DOCS_URL,
   listenOnLoopback,
   resolveDocsPath,
+  runDocs,
 } from "../src/cli/docs";
 
 let root: string;
@@ -99,4 +104,50 @@ test("the kit's docs export is found from $AEX_HOME", async () => {
     join(kit, "docs", "out"),
   );
   await rm(kit, { recursive: true, force: true });
+});
+
+/** Fakes for `runDocs` that record what it printed and opened. */
+function fakeDocsDeps(dir: string | undefined) {
+  const logged: string[] = [];
+  const opened: string[] = [];
+  return {
+    logged,
+    opened,
+    deps: {
+      findDocsDir: async () => dir,
+      openBrowser: (url: string) => void opened.push(url),
+      log: (line: string) => void logged.push(line),
+    },
+  };
+}
+
+test("with no docs build it prints the line and opens the hosted docs", async () => {
+  const fake = fakeDocsDeps(undefined);
+  await runDocs({ open: true }, fake.deps);
+  expect(fake.logged).toEqual([
+    "opening the docs: https://dev.app.agency/docs",
+  ]);
+  expect(fake.opened).toEqual(["https://dev.app.agency/docs"]);
+  expect(HOSTED_DOCS_URL).toBe("https://dev.app.agency/docs");
+});
+
+test("with no docs build, --no-open only prints the hosted URL", async () => {
+  const fake = fakeDocsDeps(undefined);
+  await runDocs({ open: false }, fake.deps);
+  expect(fake.logged).toEqual(["docs: https://dev.app.agency/docs"]);
+  expect(fake.opened).toEqual([]);
+});
+
+test("with a docs build it serves the build and never opens the hosted docs", async () => {
+  const fake = fakeDocsDeps(root);
+  await runDocs({ port: "0", open: true }, fake.deps);
+  expect(fake.logged).toHaveLength(1);
+  const match =
+    /^Docs at (http:\/\/127\.0\.0\.1:\d+\/docs\/) {2}\(Ctrl\+C to stop\)$/.exec(
+      fake.logged[0] ?? "",
+    );
+  expect(match).not.toBeNull();
+  const url = match?.[1] ?? "";
+  expect(fake.opened).toEqual([url]);
+  expect(await (await fetch(url)).text()).toBe("<h1>home</h1>");
 });

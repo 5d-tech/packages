@@ -196,3 +196,44 @@ export async function listenOnLoopback(
     return listen(0);
   }
 }
+
+/** The hosted docs, opened when this machine has no docs build to serve. */
+export const HOSTED_DOCS_URL = "https://dev.app.agency/docs";
+
+/** What `runDocs` needs from the machine; tests pass fakes. */
+export interface DocsDeps {
+  findDocsDir: () => Promise<string | undefined>;
+  /** Best-effort: it never reports a failure, so the printed URL is the fallback. */
+  openBrowser: (url: string) => void;
+  log: (line: string) => void;
+}
+
+/**
+ * `aex docs`. With a docs build (the kit's, or a clone's) it serves the build
+ * on loopback, as before. Without one, as on an npm install, it opens the
+ * hosted docs. Either way the URL is printed first, so a machine with no
+ * browser still gets it.
+ */
+export async function runDocs(
+  options: { port?: string; open: boolean },
+  deps: DocsDeps,
+): Promise<void> {
+  const root = await deps.findDocsDir();
+  if (root === undefined) {
+    deps.log(
+      options.open
+        ? `opening the docs: ${HOSTED_DOCS_URL}`
+        : `docs: ${HOSTED_DOCS_URL}`,
+    );
+    if (options.open) deps.openBrowser(HOSTED_DOCS_URL);
+    return;
+  }
+  const server = createDocsServer(root);
+  const port = await listenOnLoopback(
+    server,
+    Number(options.port ?? DEFAULT_DOCS_PORT),
+  );
+  const url = `http://127.0.0.1:${port}${DOCS_BASE}/`;
+  deps.log(`Docs at ${url}  (Ctrl+C to stop)`);
+  if (options.open) deps.openBrowser(url);
+}
