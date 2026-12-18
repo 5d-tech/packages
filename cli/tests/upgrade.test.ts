@@ -96,6 +96,25 @@ describe("on a kit", () => {
     );
   });
 
+  test.each([
+    "/home/ada/.local/bin/aex",
+    "/home/ada/my bin/aex",
+    "/home/ada/it's/aex",
+    "/home/ada/$HOME `id` !x */aex",
+    "/home/ada/new\nline/aex",
+    "/home/ada/~x/aex",
+    "/opt/o'k $x/aex",
+  ])("the rm word for %j names that path in sh", (link) => {
+    const line = kitSwitchMessage(link, { home: "/home/ada" }).split(
+      "\n  npm install",
+    )[0];
+    const word = line.slice(line.indexOf("  rm ") + "  rm ".length);
+    const shell = Bun.spawnSync(["sh", "-c", `printf %s ${word}`], {
+      env: { HOME: "/home/ada", PATH: process.env.PATH ?? "" },
+    });
+    expect(shell.stdout.toString()).toBe(link);
+  });
+
   test("shows the home folder as ~", () => {
     expect(
       kitSwitchMessage("/home/ada/.local/bin/aex", { home: "/home/ada" }),
