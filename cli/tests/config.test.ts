@@ -217,11 +217,30 @@ describe("CLI config", () => {
     });
   });
 
-  test("set still saves when config.json is empty", async () => {
+  test("set still saves when config.json is empty or only whitespace", async () => {
     await mkdir(join(configDir, "aex"), { recursive: true });
-    await writeFile(configPath(), "");
-    await setConfigValue("image", "img:1");
-    expect(await getConfigValue("image")).toBe("img:1");
+    for (const body of ["", " \n"]) {
+      await writeFile(configPath(), body);
+      await setConfigValue("image", "img:1");
+      expect(await getConfigValue("image")).toBe("img:1");
+    }
+  });
+
+  test("a known key with a non-string value is kept by set, ignored by reads, and removed by unset", async () => {
+    await mkdir(join(configDir, "aex"), { recursive: true });
+    await writeFile(configPath(), '{"version":1,"image":5}');
+    await setConfigValue("chat", "https://c.example/");
+    expect(JSON.parse(await readFile(configPath(), "utf8"))).toEqual({
+      version: 1,
+      image: 5,
+      chat: "https://c.example/",
+    });
+    expect(await getConfigValue("image")).toBeNull();
+    expect(await unsetConfigValue("image")).toBeNull();
+    expect(JSON.parse(await readFile(configPath(), "utf8"))).toEqual({
+      version: 1,
+      chat: "https://c.example/",
+    });
   });
 
   test("a missing config.json, or valid JSON of another shape, stays silent", async () => {
