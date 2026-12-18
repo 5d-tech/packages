@@ -37,7 +37,11 @@ interface NodeRun {
 }
 
 /** Runs the bundle under `node` with stdin closed, capturing both streams. */
-function runNode(args: string[], cwd: string): NodeRun {
+function runNode(
+  args: string[],
+  cwd: string,
+  extraEnv: Record<string, string> = {},
+): NodeRun {
   const proc = Bun.spawnSync(["node", bundle, ...args], {
     cwd,
     stdin: "ignore",
@@ -51,6 +55,7 @@ function runNode(args: string[], cwd: string): NodeRun {
       AEX_SMOKE_PROVIDER_KEY: "fixture-private-value",
       XDG_CONFIG_HOME: join(cwd, "xdg"),
       AEX_HOME: join(cwd, "kit"),
+      ...extraEnv,
     },
   });
   return {
@@ -339,6 +344,21 @@ try {
     jsonReport(workDir, ["scenes", "install", "--dry-run"]),
     { browser: "chromium" },
   );
+  // The scratch kit has no skill, so point AEX_HOME at nothing: the npm copy.
+  const skills = runNode(
+    ["skills", "install", "--dry-run", "--json"],
+    workDir,
+    {
+      AEX_HOME: join(workDir, "no-kit"),
+      HOME: workDir,
+    },
+  );
+  if (skills.exitCode !== 0)
+    fail("skills install --dry-run --json", skills.output);
+  const report: { kind?: string; source?: string } = JSON.parse(skills.output);
+  assert.equal(report.kind, "npm");
+  assert.match(report.source ?? "", /dist[\\/]skills[\\/]build-agent$/);
+  console.log("✓ skills install --dry-run --json");
   expectRun(
     "matching scene browser installer",
     runNode(["scenes", "install", "--dry-run"], workDir),

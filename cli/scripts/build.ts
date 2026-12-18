@@ -13,7 +13,7 @@
 // React and Ink for `aex chat` are inlined. The scene renderer keeps
 // playwright-core external so `aex scenes install` uses its pinned installer.
 
-import { chmod, copyFile, mkdir } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { appleAssets } from "../src/cli/appleAssets";
@@ -92,3 +92,13 @@ await Promise.all([
     "presenter/LICENSE.pixel",
   ].map((name) => copyFile(join(raw, name), join(scenes, "raw", name))),
 ]);
+
+// `aex skills install` links this copy for people who installed from npm.
+// Clear the old copy first, so a file deleted upstream does not linger.
+const skillOut = join(cliDir, "dist/skills/build-agent");
+await rm(skillOut, { recursive: true, force: true });
+await cp(
+  join(cliDir, "../vendor/protocols/.agents/skills/build-agent"),
+  skillOut,
+  { recursive: true },
+);

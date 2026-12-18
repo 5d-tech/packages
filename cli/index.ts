@@ -1194,6 +1194,38 @@ program
   });
 
 program
+  .command("skills")
+  .description("Set up the build-agent skill for coding agents")
+  .command("install")
+  .description(
+    "Link the build-agent skill into ~/.claude/skills and ~/.agents/skills",
+  )
+  .option(
+    "--dry-run",
+    "Show what would be linked without changing anything",
+    false,
+  )
+  .option("--json", "Print the report as JSON (requires --dry-run)")
+  .action(async (opts: { dryRun: boolean; json?: boolean }) => {
+    try {
+      if (opts.json && !opts.dryRun)
+        throw new Error("Use --dry-run with --json to preview the links.");
+      const { installSkills, formatSkillsReport } = await import(
+        "./src/cli/skills"
+      );
+      const report = await installSkills({ dryRun: opts.dryRun });
+      console.log(
+        opts.json
+          ? JSON.stringify(report, null, 2)
+          : formatSkillsReport(report),
+      );
+    } catch (err) {
+      console.error(formatCliError("skills install", cliErrorMessage(err)));
+      process.exit(1);
+    }
+  });
+
+program
   .command("doctor")
   .description(
     "Check local auth, config, microsandbox runtime, and scene setup",
