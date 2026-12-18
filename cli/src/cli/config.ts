@@ -114,6 +114,22 @@ async function readConfig(): Promise<CliConfig> {
   }
 }
 
+/**
+ * The config a write starts from. Refuses while the file exists and is not
+ * valid JSON: a write would replace what the person may want to fix by hand.
+ * A missing file starts empty, as before.
+ */
+async function readConfigForWrite(): Promise<CliConfig> {
+  const path = configPath();
+  const text = await readFile(path, "utf8").catch(() => undefined);
+  if (text !== undefined && parseJsonText(text) === undefined) {
+    throw new Error(
+      `${path} is not valid JSON, so aex won't overwrite it. Fix or remove the file, then try again.`,
+    );
+  }
+  return readConfig();
+}
+
 /** Writes the config file, creating the directory (0700, shared with the
  * credential store) when needed. */
 async function writeConfig(config: CliConfig): Promise<void> {
@@ -191,7 +207,7 @@ export async function setConfigValue(
 ): Promise<{ value: string; previous: string | null }> {
   if (key === "pic") return setPicProfile(value);
   const normalized = normalizeConfigValue(key, value);
-  const config = await readConfig();
+  const config = await readConfigForWrite();
   const previous = config[key] ?? null;
   config[key] = normalized;
   await writeConfig(config);
@@ -220,7 +236,7 @@ function normalizeConfigValue(key: ConfigKey, value: string): string {
 /** Removes a value and returns the one it held, or null when it was unset. */
 export async function unsetConfigValue(key: ConfigKey): Promise<string | null> {
   if (key === "pic") return (await setPicProfile(AGENCY_PIC)).previous;
-  const config = await readConfig();
+  const config = await readConfigForWrite();
   const previous = config[key] ?? null;
   if (previous !== null) {
     delete config[key];
