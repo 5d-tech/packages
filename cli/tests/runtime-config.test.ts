@@ -240,18 +240,20 @@ test("explicit profiles reject BYO conflicts and defaults preserve an explicit B
   await expect(
     resolveRunMode({
       runtimeProfile: "personal",
-      envTokensUrl: "https://example.com",
+      apiUrl: "https://example.com",
     }),
   ).rejects.toThrow("cannot be combined");
-  await expect(
-    resolveRunMode({ runtimeProfile: "  ", envTokensUrl: "" }),
-  ).rejects.toThrow("--pic requires");
-  expect(
-    await resolveRunMode({ runtimeProfile: " personal ", envTokensUrl: "" }),
-  ).toEqual({ kind: "local", profile: "personal" });
-  expect(
-    await resolveRunMode({ defaultRuntimeProfile: "work", envTokensUrl: "" }),
-  ).toEqual({ kind: "local", profile: "work" });
+  await expect(resolveRunMode({ runtimeProfile: "  " })).rejects.toThrow(
+    "--pic requires",
+  );
+  expect(await resolveRunMode({ runtimeProfile: " personal " })).toEqual({
+    kind: "local",
+    profile: "personal",
+  });
+  expect(await resolveRunMode({ defaultRuntimeProfile: "work" })).toEqual({
+    kind: "local",
+    profile: "work",
+  });
   expect(
     await resolveRunMode({
       defaultRuntimeProfile: "work",
