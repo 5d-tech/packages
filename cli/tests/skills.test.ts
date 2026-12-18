@@ -2,6 +2,7 @@
 // how it is linked. Real temp folders, no mocks.
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import {
   lstat,
   mkdir,
@@ -47,16 +48,26 @@ test("a kit is the source when there is one", async () => {
   for (const path of dests()) expect(await readlink(path)).toBe(report.source);
 });
 
-test("without a kit the npm copy is the source", async () => {
-  const report = await installSkills({
-    home,
-    env: { AEX_HOME: join(dir, "none") },
-  });
-  expect(report.kind).toBe("npm");
-  expect(report.source).toMatch(/build-agent$/);
-  expect(await lstat(join(report.source, "SKILL.md"))).toBeTruthy();
-  expect(await readlink(dests()[0])).toBe(report.source);
-});
+// From source the npm copy is the submodule's, which a git subtree of this
+// repository leaves empty.
+const submoduleSkill = join(
+  import.meta.dir,
+  "../../vendor/protocols/.agents/skills/build-agent/SKILL.md",
+);
+
+test.skipIf(!existsSync(submoduleSkill))(
+  "without a kit the npm copy is the source",
+  async () => {
+    const report = await installSkills({
+      home,
+      env: { AEX_HOME: join(dir, "none") },
+    });
+    expect(report.kind).toBe("npm");
+    expect(report.source).toMatch(/build-agent$/);
+    expect(await lstat(join(report.source, "SKILL.md"))).toBeTruthy();
+    expect(await readlink(dests()[0])).toBe(report.source);
+  },
+);
 
 test("an old link is replaced", async () => {
   await mkdir(join(home, ".claude/skills"), { recursive: true });
