@@ -21,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type AgentManifestInput,
   memorySource,
   packBundle,
   parseLockfile,
@@ -224,9 +225,68 @@ async function repackWithManifest(
   });
 }
 
+/** Writes the fixture manifest with a different entrypoint and extra keys. */
+async function writeEntrypointManifest(
+  entrypoint: string,
+  extra: Partial<AgentManifestInput> = {},
+): Promise<void> {
+  await writeFile(
+    join(sourceDir, "agent.json"),
+    `${JSON.stringify({ name: "test-agent", version: "0.1.0", manifestVersion: 1, entrypoint, ...extra })}\n`,
+  );
+}
+
+test("pack warns when the entrypoint file is not built, and still writes the bundle", async () => {
+  await writeEntrypointManifest("node dist/agent.js");
+  const out = join(workDir, "agent.axe");
+  const packed = await runPack({ sourceDir, outputPath: out });
+  expect(packed.warnings).toEqual([
+    "dist/agent.js isn't built yet — run npm run build, then pack again",
+  ]);
+  const { files } = await unpackBundle(new Uint8Array(await readFile(out)));
+  expect(files.has("dist/agent.js")).toBe(false);
+  expect(files.has(RESERVED_FILES.manifest)).toBe(true);
+});
+
+test("pack does not warn about the entrypoint once it is built", async () => {
+  await writeEntrypointManifest("node dist/agent.js");
+  await mkdir(join(sourceDir, "dist"));
+  await writeFile(join(sourceDir, "dist", "agent.js"), "// built\n");
+  const packed = await runPack({
+    sourceDir,
+    outputPath: join(workDir, "agent.axe"),
+  });
+  expect(packed.warnings).toEqual([]);
+});
+
+test("pack does not warn about the entrypoint when setup builds it in the guest", async () => {
+  await writeEntrypointManifest("node dist/agent.js", {
+    setup: "npm run build",
+  });
+  const packed = await runPack({
+    sourceDir,
+    outputPath: join(workDir, "agent.axe"),
+  });
+  expect(packed.warnings).toEqual([]);
+});
+
+test("pack warns that files leaves out a built entrypoint file", async () => {
+  await writeEntrypointManifest("node dist/agent.js", { files: ["SOUL.md"] });
+  await mkdir(join(sourceDir, "dist"));
+  await writeFile(join(sourceDir, "dist", "agent.js"), "// built\n");
+  const packed = await runPack({
+    sourceDir,
+    outputPath: join(workDir, "agent.axe"),
+  });
+  expect(packed.warnings).toEqual([
+    "agent.json: files leaves out dist/agent.js, which entrypoint runs; add it to files",
+  ]);
+});
+
 test("pack and check warn about a retired network host list, which reads as *", async () => {
   const listed = `{"name":"test-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun agent.js","network":["api.example.com"]}\n`;
   await writeFile(join(sourceDir, "agent.json"), listed);
+  await writeFile(join(sourceDir, "agent.js"), "// built\n");
   const out = join(workDir, "agent.axe");
   const packed = await runPack({ sourceDir, outputPath: out });
   expect(packed.warnings).toEqual([RETIRED_NETWORK_LIST_WARNING]);
@@ -247,6 +307,7 @@ test("pack and check warn about the removed visuals keys, which pack drops", asy
   const old = `{"name":"test-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun agent.js","visuals":{"creatorColor":"#3e6a53","agentTextColor":"blue","coverSeed":491}}\n`;
   const warning = removedVisualsWarning(["agentTextColor", "coverSeed"]);
   await writeFile(join(sourceDir, "agent.json"), old);
+  await writeFile(join(sourceDir, "agent.js"), "// built\n");
   const out = join(workDir, "agent.axe");
   const packed = await runPack({ sourceDir, outputPath: out });
   expect(packed.warnings).toEqual([warning]);
