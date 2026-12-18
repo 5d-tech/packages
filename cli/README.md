@@ -192,8 +192,8 @@ holds every file that the `files` allowlist admits (or every file, when
 SHA-256 and size of each file. `node_modules/` and `.git/` are never read.
 The same input gives the same bytes, under Node and under Bun. When a file
 that `entrypoint` runs is missing from the agent file (for example `dist/agent.js`
-before `npm run build`), pack still writes it and prints a warning, because
-`aex check`, `aex run` and `aex publish` refuse such a file.
+before `npm run build`), pack still writes it and prints a warning: the agent
+cannot start without that file, and `aex publish` refuses it.
 
 After it writes the file, `pack` prints what `files` kept and dropped. `pack`
 fails when `files` drops a file that `agent.json` points at and that exists

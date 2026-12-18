@@ -61,10 +61,10 @@ export async function runPack(opts: PackCommandOptions): Promise<PackResult> {
 }
 
 /**
- * One warning per file that `entrypoint` runs and the bundle does not hold,
- * the check `aex check`, `aex run` and `aex publish` refuse on. Pack still
- * writes the file: it is a warning, not an error. A file that is not on disk
- * has not been built; one that is on disk was left out by `files`.
+ * One warning per file that `entrypoint` runs and the bundle does not hold:
+ * the agent cannot start without it, and `aex publish` refuses the bundle.
+ * Pack still writes the file: it is a warning, not an error. A file that is
+ * not on disk has not been built; one that is on disk was left out by `files`.
  */
 async function entrypointWarnings(
   sourceDir: string,
