@@ -20,6 +20,9 @@
 // copied, so a new folder there stays out of the kit until it is added here.
 // The kit carries the protocols commit the submodule is pinned at.
 //
+// Before zipping, the build scans the kit's text files for this repository's
+// path, the home folder and the temp folder, and fails if any names them.
+//
 // Output in <out>: aex-kit-<version>.zip, and `latest`, which holds the
 // version, so a host can find the zip.
 //
@@ -32,11 +35,14 @@ import {
   copyFile,
   cp,
   mkdir,
+  readdir,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   isJsonObject,
@@ -191,7 +197,27 @@ await symlink("AGENTS.md", join(kit, "CLAUDE.md"));
 await copyFile(join(repo, "kit/install.sh"), join(kit, "install.sh"));
 await writeFile(join(kit, "VERSION"), `${version}\n`);
 
-// 4. The zip, and the version beside it.
+// 4. Refuse to pack this machine's paths. Any text file that names the repo,
+// the home folder or the temp folder leaked from the build, so the build fails.
+const localPaths = [repo, homedir(), await realpath(tmpdir())];
+const leaks: string[] = [];
+for (const entry of await readdir(kit, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!entry.isFile()) continue;
+  const path = join(entry.parentPath, entry.name);
+  const bytes = await readFile(path);
+  if (bytes.includes(0)) continue; // a binary
+  const text = bytes.toString("utf8");
+  const found = localPaths.filter((local) => text.includes(local));
+  if (found.length > 0) leaks.push(`${path.slice(kit.length + 1)}: ${found}`);
+}
+if (leaks.length > 0) {
+  throw new Error(`the kit names paths of this machine:\n${leaks.join("\n")}`);
+}
+
+// 5. The zip, and the version beside it.
 const zipName = release ? "aex-kit.zip" : `aex-kit-${version}.zip`;
 const versionName = release ? "VERSION" : "latest";
 // zip adds to an archive that exists, so a release replaces the old one.
