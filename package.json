@@ -1,0 +1,33 @@
+{
+  "name": "5d-packages",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/*",
+    "cli",
+    "tools/terminal-scene"
+  ],
+  "scripts": {
+    "pack:npm": "node scripts/pack-npm.mjs && node scripts/pack-aex.mjs",
+    "typecheck": "bun --filter '*' typecheck",
+    "test": "bun test scripts/ kit/ && bun --filter '*' test",
+    "format": "biome check --write . && bun run lint:anti-slop",
+    "format:check": "bun run lint:biome && bun run lint:anti-slop",
+    "lint:biome": "biome ci .",
+    "lint:anti-slop": "bun scripts/anti-slop-gate.ts",
+    "lint:anti-slop:update": "bun scripts/anti-slop-gate.ts --update",
+    "smoke:node": "cd cli && bun run smoke:node"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.12",
+    "@oxlint/plugins": "1.78.0",
+    "@portal-protocol/core": "workspace:*",
+    "oxlint": "1.78.0",
+    "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "mdast-util-to-markdown": "2.1.2",
+    "undici": "8.12.2"
+  }
+}

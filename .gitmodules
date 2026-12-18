@@ -1,0 +1,3 @@
+[submodule "vendor/protocols"]
+	path = vendor/protocols
+	url = ../protocols.git

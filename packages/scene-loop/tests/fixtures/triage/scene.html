@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox</title>
+<style>
+  :root { color-scheme: light dark; --muted: #777; --line: #8884; }
+  body { font: 14px system-ui; margin: 16px; max-width: 560px; }
+  .row { display: flex; gap: 8px; }
+  input { flex: 1; font: inherit; padding: 6px 8px; }
+  button { font: inherit; }
+  ul { list-style: none; padding: 0; }
+  li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  #status, #count { color: var(--muted); }
+  #answer { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="row">
+  <input id="capture" placeholder="Type anything: a to-do, “done with the report”, or a question">
+  <button type="button" id="send">Send</button>
+</div>
+<p id="status"></p>
+<ul id="todos"></ul>
+<p id="count"></p>
+<p id="busy" hidden>Thinking…</p>
+<p id="answer"></p>
+<script>
+  const $ = (id) => document.getElementById(id);
+  kit.view("todos", (todos) => {
+    $("todos").replaceChildren(...todos.map((todo) => {
+      const li = document.createElement("li");
+      li.textContent = todo.text;
+      return li;
+    }));
+  });
+  kit.view("done", (count) => { $("count").textContent = count ? `${count} done` : ""; });
+  // A scene's frame may not submit forms: a button and the Enter key.
+  const send = async () => {
+    const text = $("capture").value.trim();
+    if (!text) return;
+    $("capture").value = "";
+    $("status").textContent = "…";
+    try {
+      $("status").textContent = await kit.send("capture", { text });
+    } catch (error) {
+      $("status").textContent = `That did not work: ${error.message}`;
+    }
+  };
+  $("send").onclick = send;
+  $("capture").onkeydown = (event) => { if (event.key === "Enter") send(); };
+  kit.onTurn((turn) => { $("busy").hidden = !turn.active; });
+  kit.onAnswer((text) => { $("answer").textContent = text; });
+</script>
+</body>
+</html>

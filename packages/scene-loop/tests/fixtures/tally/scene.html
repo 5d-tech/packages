@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tally</title>
+<style>
+  body { font: 15px system-ui; margin: 16px; }
+  #count { font-size: 64px; margin: 8px 0; }
+  button { font: inherit; padding: 4px 10px; }
+  .row { margin-top: 16px; display: flex; gap: 8px; }
+  input { flex: 1; font: inherit; }
+  #answer { color: #444; }
+  #tasks { list-style: none; padding: 0; color: #777; }
+  #tasks li { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div id="count">0</div>
+<button type="button" data-by="-1">−1</button>
+<button type="button" data-by="1">+1</button>
+<button type="button" data-by="10">+10</button>
+<button type="button" id="reset">Reset</button>
+<div class="row"><input id="question" placeholder="Ask about the tally"><button type="button" id="ask">Ask</button></div>
+<p id="busy" hidden>Thinking…</p>
+<p id="answer"></p>
+<ul id="tasks"></ul>
+<script>
+  const $ = (id) => document.getElementById(id);
+  kit.view("count", (count) => { $("count").textContent = count; });
+  for (const button of document.querySelectorAll("[data-by]"))
+    button.onclick = () => kit.send("add", { by: Number(button.dataset.by) });
+  $("reset").onclick = () => kit.send("reset");
+  // A scene's frame may not submit forms: a button and the Enter key.
+  const ask = () => {
+    const question = $("question").value.trim();
+    if (!question) return;
+    kit.send("ask", { question });
+    $("question").value = "";
+  };
+  $("ask").onclick = ask;
+  $("question").onkeydown = (event) => { if (event.key === "Enter") ask(); };
+  kit.onTurn((turn) => { $("busy").hidden = !turn.active; });
+  kit.onAnswer((text) => { $("answer").textContent = text; });
+  // What runs in the background (a bash loop the model started), with Cancel.
+  kit.onTask((tasks) => {
+    $("tasks").replaceChildren(...tasks
+      .filter((task) => task.status !== "cancelled")
+      .slice(-3)
+      .map((task) => {
+        const li = document.createElement("li");
+        const text = document.createElement("span");
+        text.textContent = `${task.label}${task.progress ? `: ${task.progress}` : ""}${task.status === "done" ? " (done)" : ""}${task.error ? ` (failed: ${task.error})` : ""}`;
+        li.append(text);
+        if (task.status === "running") {
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.textContent = "Cancel";
+          cancel.onclick = () => kit.cancelTask(task.id);
+          li.append(cancel);
+        }
+        return li;
+      }));
+  });
+</script>
+</body>
+</html>

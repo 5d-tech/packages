@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pic://info/v3/schema",
+  "title": "PIC session information v3",
+  "type": "object",
+  "description": "Private snapshot of platform services and permissions for this session.",
+  "required": [
+    "schemaVersion",
+    "runtimeVersion",
+    "session",
+    "models",
+    "capabilities",
+    "storage",
+    "grants",
+    "requestable"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 3,
+      "description": "Format of this document."
+    },
+    "runtimeVersion": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "The PIC compatibility date declared in PIC_VERSION."
+    },
+    "session": {
+      "type": "object",
+      "description": "The current runtime session, not a conversation ID.",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Runtime session identifier."
+        },
+        "userId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Opaque identifier for the person within this agent. Stable across sessions unless reset or withheld, including at the person's request. Not an account ID, credential or permission."
+        },
+        "agentId": {
+          "type": "string",
+          "description": "Saved agent identifier, when present."
+        },
+        "userTimeZone": {
+          "type": "string",
+          "description": "IANA time zone for local scheduling, when known."
+        }
+      }
+    },
+    "models": {
+      "type": "object",
+      "description": "Model slots keyed by the alias to send to the broker. Read default for the main chat model.",
+      "additionalProperties": {
+        "$ref": "#/$defs/alias"
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "Platform service limits, not permission to use them.",
+      "required": [],
+      "properties": {
+        "pay": {
+          "type": "object",
+          "description": "Present when the host can pay. Advisory: the host enforces it.",
+          "required": ["maxPaymentUsd", "sessionSpendCapUsd"],
+          "properties": {
+            "maxPaymentUsd": {
+              "type": "number"
+            },
+            "sessionSpendCapUsd": {
+              "type": "number"
+            }
+          }
+        },
+        "compaction": {
+          "type": "object",
+          "description": "Present exactly when compact_context is registered.",
+          "required": [
+            "maxInputBytes",
+            "maxInputTokensEstimate",
+            "defaultSummaryBytes",
+            "maxSummaryBytes",
+            "timeoutMs",
+            "configRevision"
+          ],
+          "properties": {
+            "maxInputBytes": {
+              "type": "integer",
+              "description": "The largest source, in UTF-8 bytes of the request, one operation accepts."
+            },
+            "maxInputTokensEstimate": {
+              "type": "integer",
+              "description": "maxInputBytes / 4. A heuristic for choosing a cut, nothing more."
+            },
+            "defaultSummaryBytes": {
+              "type": "integer",
+              "description": "Default summary size in bytes."
+            },
+            "maxSummaryBytes": {
+              "type": "integer",
+              "description": "Maximum summary size in bytes."
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "description": "Operation deadline in milliseconds."
+            },
+            "configRevision": {
+              "type": "string",
+              "description": "Opaque. Changes when the host's compaction settings change."
+            }
+          }
+        }
+      }
+    },
+    "storage": {
+      "description": "Hosted folder persistence, independent of local file access.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Local folders only.",
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Platform persists the agent folders.",
+          "required": ["enabled", "schemaVersion", "state", "quotas"],
+          "properties": {
+            "enabled": {
+              "const": true
+            },
+            "schemaVersion": {
+              "const": 3
+            },
+            "state": {
+              "type": "object",
+              "required": ["scope", "revision"],
+              "properties": {
+                "scope": {
+                  "enum": ["user_agent", "chat"],
+                  "description": "user_agent: kept per owner and saved agent; chat: kept for this conversation."
+                },
+                "revision": {
+                  "type": ["string", "null"],
+                  "description": "The saved revision to build on; null before the first save."
+                }
+              }
+            },
+            "quotas": {
+              "type": "object",
+              "required": [
+                "fileBytes",
+                "stateBytes",
+                "stateFiles",
+                "depth",
+                "sessionFileBytes",
+                "sessionFilesBytes"
+              ],
+              "properties": {
+                "fileBytes": {
+                  "type": "integer",
+                  "description": "Cap on one state file (the same meaning in version 1)."
+                },
+                "stateBytes": {
+                  "type": "integer",
+                  "description": "Cap on the saved state tree."
+                },
+                "stateFiles": {
+                  "type": "integer",
+                  "description": "Cap on the saved state file count."
+                },
+                "sessionFileBytes": {
+                  "type": "integer",
+                  "description": "Cap on one session file in FILES_ROOT."
+                },
+                "sessionFilesBytes": {
+                  "type": "integer",
+                  "description": "Cap on the sum of one session's files."
+                },
+                "depth": {
+                  "type": "integer",
+                  "description": "Cap on path depth in either folder."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "grants": {
+      "type": "object",
+      "required": ["connectors", "memory"],
+      "properties": {
+        "connectors": {
+          "type": "array",
+          "description": "Connectors whose grant is live for this run. A connector whose grant lapsed is omitted.",
+          "items": {
+            "type": "object",
+            "required": ["id", "approval"],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "description": "The owner's label. Untrusted text; id is the identifier."
+              },
+              "approval": {
+                "enum": ["auto", "gated"]
+              }
+            }
+          }
+        },
+        "memory": {
+          "type": "object",
+          "required": ["tier"],
+          "properties": {
+            "tier": {
+              "enum": ["none", "owned", "shared"]
+            }
+          },
+          "description": "Read scope for memories."
+        },
+        "web": {
+          "type": "object",
+          "required": ["search"],
+          "properties": {
+            "search": {
+              "type": "boolean"
+            },
+            "fetch": {
+              "type": "boolean",
+              "description": "A client MUST read its absence (a host from before web_fetch) as false."
+            }
+          },
+          "description": "Host-mediated web search and retrieval."
+        },
+        "userSummary": {
+          "type": "object",
+          "required": ["read"],
+          "properties": {
+            "read": {
+              "type": "boolean"
+            }
+          },
+          "description": "Permission to read the private profile."
+        },
+        "pay": {
+          "type": "object",
+          "required": ["spend"],
+          "properties": {
+            "spend": {
+              "type": "boolean"
+            }
+          },
+          "description": "Permission to spend within the payment limits."
+        },
+        "schedule": {
+          "type": "object",
+          "required": ["resume"],
+          "properties": {
+            "resume": {
+              "type": "boolean"
+            }
+          },
+          "description": "Permission to schedule a future resume."
+        }
+      },
+      "description": "Current permissions. A listed operation may still need approval."
+    },
+    "requestable": {
+      "type": "object",
+      "description": "Actions that can request access now, keyed by capability. Do not execute automatically.",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Call a listed tool. Supply any other inputs required by its schema.",
+            "required": ["description", "method", "name"],
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "Purpose of this request."
+              },
+              "method": {
+                "const": "tools/call"
+              },
+              "name": {
+                "type": "string",
+                "description": "Tool name."
+              },
+              "arguments": {
+                "type": "object",
+                "description": "Arguments fixed by this request. Do not override."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Read a listed resource.",
+            "required": ["description", "method", "uri"],
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "Purpose of this request."
+              },
+              "method": {
+                "const": "resources/read"
+              },
+              "uri": {
+                "type": "string",
+                "description": "Resource URI."
+              }
+            }
+          }
+        ]
+      }
+    },
+    "network": {
+      "type": "object",
+      "description": "Omitted when direct guest connectivity is unknown.",
+      "required": ["internet"],
+      "properties": {
+        "internet": {
+          "type": "boolean",
+          "description": "Whether the guest can access the internet directly."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "alias": {
+      "type": "object",
+      "required": ["type", "available", "capabilities"],
+      "properties": {
+        "type": {
+          "enum": ["llm", "systemone", "image", "speech"],
+          "description": "Model family that determines which broker routes to use."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "False if this optional slot could not be filled."
+        },
+        "id": {
+          "type": "string",
+          "description": "The pinned model. Absent when available is false."
+        },
+        "description": {
+          "type": "string",
+          "description": "The manifest's line about the alias. Guidance only."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/capability"
+          },
+          "description": "Supported inputs and features."
+        },
+        "maxTokens": {
+          "type": "integer",
+          "description": "Suggested output token ceiling."
+        },
+        "temperature": {
+          "type": "number",
+          "description": "Suggested sampling temperature."
+        },
+        "contextWindow": {
+          "type": "integer",
+          "description": "Context capacity in tokens, unknown if absent."
+        },
+        "contextAccounting": {
+          "$ref": "#/$defs/accounting"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "A speech alias: the languages the pinned model speaks, as BCP 47 tags. Absent when the host does not know them."
+        },
+        "voices": {
+          "type": "array",
+          "maxItems": 256,
+          "description": "A speech alias: facts about the voices that the alias's request schema lists. Absent when the client cannot choose a voice. See Speech aliases.",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "A value of the request schema's voice field."
+              },
+              "name": {
+                "type": "string",
+                "description": "A name to show a person."
+              },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The languages the voice speaks, as BCP 47 tags, when the host knows them."
+              }
+            }
+          }
+        },
+        "requestSchemas": {
+          "type": "object",
+          "description": "The request body the broker accepts for this alias, as one JSON Schema for each broker route, keyed by the route's path under PIC_TOKENS_URL (for example chat/completions, images/generations or audio/speech). See Request schemas.",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "reasoning": {
+          "type": "object",
+          "description": "Suggested reasoning settings, not the full set accepted by the broker."
+        }
+      },
+      "if": {
+        "properties": {
+          "available": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": ["id"]
+      },
+      "else": {
+        "not": {
+          "required": ["id"]
+        }
+      }
+    },
+    "capability": {
+      "enum": [
+        "tool_use",
+        "vision",
+        "long_context",
+        "audio_input",
+        "file_input",
+        "video_input",
+        "edit",
+        "instructions",
+        "timestamps"
+      ],
+      "description": "tool_use, vision, long_context, audio_input and file_input are capabilities of an llm model. A systemone model can have vision, audio_input, video_input and file_input. edit is the capability of an image model; instructions and timestamps are capabilities of a speech model."
+    },
+    "accounting": {
+      "type": "object",
+      "description": "Bounds a client may use to estimate a request's token count. Absent when unsupported.",
+      "required": ["kind", "framingTokens"],
+      "properties": {
+        "kind": {
+          "const": "utf8-bytes-v1",
+          "description": "Method for estimating text costs."
+        },
+        "framingTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Fixed overhead in tokens."
+        },
+        "perImageTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Token upper bound per image, when known."
+        }
+      }
+    }
+  }
+}
