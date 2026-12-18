@@ -1,11 +1,12 @@
 // The aex kit: the folder that the kit installer unpacks (by default at
 // ~/.aex, or at $AEX_HOME, which is also where aex keeps its data). It holds
-// this CLI (`aex/aex.mjs`), the specs, the docs and the skills. `kit/README.md` in the protocols repository describes the
-// layout; `kit/make-kit.ts` builds it. The SDK is not in the kit: agents
+// this CLI (`aex/aex.mjs`), the specs, the docs and the skills.
+// `kit/README.md` in the protocols repository describes the layout;
+// `kit/make-kit.ts` builds it. The SDK is not in the kit: agents
 // take it from npm (sdk.ts).
 
 import { realpathSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 /** The characters the host allows in a kit version (so one is safe in a path). */
@@ -42,10 +43,6 @@ export async function aexVersionText(
   return kit ? `${cliVersion} (aex kit ${kit})` : cliVersion;
 }
 
-async function isDirectory(path: string): Promise<boolean> {
-  return (await stat(path).catch(() => null))?.isDirectory() ?? false;
-}
-
 /**
  * The root of the kit this CLI runs from, or undefined when it is not running
  * from one (an npm install, or a clone). Only the running file decides: the
@@ -66,6 +63,5 @@ export async function findKitRoot(
   // Not just any `<root>/aex/` folder: the file must be `aex/aex.mjs` itself.
   if (basename(real) !== "aex.mjs" || basename(dirname(real)) !== "aex")
     return undefined;
-  const root = dirname(dirname(real));
-  return (await isDirectory(join(root, "aex"))) ? root : undefined;
+  return dirname(dirname(real));
 }

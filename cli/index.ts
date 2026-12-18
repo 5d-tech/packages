@@ -33,7 +33,7 @@ import { DEFAULT_DOCS_PORT, findDocsDir, runDocs } from "./src/cli/docs";
 import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
 import { formatInitOutput, runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
-import { aexVersionText, findKitRoot } from "./src/cli/kit";
+import { aexVersionText } from "./src/cli/kit";
 import { runPack } from "./src/cli/pack";
 import { formatPackReport } from "./src/cli/pack-report";
 import { inviteLines, runPublish } from "./src/cli/publish";

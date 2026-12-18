@@ -54,8 +54,8 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 
 /**
  * Upgrades the kit this aex runs from. Returns `no-kit` when it runs from
- * none (an npm install). Throws an error whose message says what to do when there is no
- * login or the platform cannot serve a kit.
+ * none (an npm install). Throws an error whose message says what to do when
+ * there is no login or the platform cannot serve a kit.
  */
 export async function runUpgrade(
   options: UpgradeOptions,
