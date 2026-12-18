@@ -2,8 +2,8 @@
 // flag > $AEX_PLATFORM_URL > configured default > built-in fallback. Uses a
 // temp $XDG_CONFIG_HOME per test so nothing touches the real config file.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -50,6 +50,35 @@ describe("CLI config", () => {
     if (originalImageEnv === undefined) delete process.env.AEX_IMAGE;
     else process.env.AEX_IMAGE = originalImageEnv;
     await rm(configDir, { recursive: true, force: true });
+  });
+
+  test("a config.json that is not JSON is ignored with one warning per process", async () => {
+    await mkdir(join(configDir, "aex"), { recursive: true });
+    await writeFile(configPath(), "{ not json");
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getConfiguredPlatform()).toBeNull();
+      expect(await getConfigValue("chat")).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toBe(
+        `warning: ignoring ${configPath()}: it is not valid JSON`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a missing config.json, or valid JSON of another shape, stays silent", async () => {
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getConfiguredPlatform()).toBeNull();
+      await mkdir(join(configDir, "aex"), { recursive: true });
+      await writeFile(configPath(), '{"version": 2}');
+      expect(await getConfiguredPlatform()).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("set normalizes to the origin and reports the previous value", async () => {

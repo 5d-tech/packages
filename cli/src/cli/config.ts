@@ -28,7 +28,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { runtimeConfigurationStore } from "@pic-protocol/core/configuration";
-import { parseJsonObjectText } from "@portal-protocol/core/v1";
+import { parseJsonObjectText, parseJsonText } from "@portal-protocol/core/v1";
 import { aexConfigDir, prepareConfigDir } from "./configHome";
 import { credentialOrigin } from "./credentials";
 import { jsonNumber, jsonString } from "./json";
@@ -83,13 +83,24 @@ export function configPath(key?: ConfigKey): string {
   return join(aexConfigDir(), key === "pic" ? "runtime.json" : "config.json");
 }
 
+const warnedConfigPaths = new Set<string>();
+
+/** One stderr line per file per process: the config exists but is not JSON. */
+function warnConfigIgnored(path: string): void {
+  if (warnedConfigPaths.has(path)) return;
+  warnedConfigPaths.add(path);
+  console.error(`warning: ignoring ${path}: it is not valid JSON`);
+}
+
 /** Reads the config file, or an empty config when absent/unreadable/not a
  * shape this CLI understands. */
 async function readConfig(): Promise<CliConfig> {
   const empty: CliConfig = { version: 1 };
   try {
     await prepareConfigDir();
-    const raw = parseJsonObjectText(await readFile(configPath(), "utf8"));
+    const text = await readFile(configPath(), "utf8");
+    if (parseJsonText(text) === undefined) warnConfigIgnored(configPath());
+    const raw = parseJsonObjectText(text);
     if (jsonNumber(raw?.version) !== 1) return empty;
     return {
       version: 1,

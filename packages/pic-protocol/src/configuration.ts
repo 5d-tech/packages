@@ -144,7 +144,16 @@ export function runtimeConfigurationStore(directory: string) {
     const text = await readPrivate(path, CONFIG_MAX_BYTES);
     if (text === undefined)
       return { version: 1, revision: 0, providers: [], profiles: [] };
-    return validateConfiguration(Configuration.parse(JSON.parse(text)));
+    let document: unknown;
+    try {
+      document = JSON.parse(text);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `${path} is not valid JSON (${reason}). Fix the file, or move it aside and set up your profile again.`,
+      );
+    }
+    return validateConfiguration(Configuration.parse(document));
   }
   return {
     read,

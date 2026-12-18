@@ -1,6 +1,13 @@
 // Provider wizard and profile tests use isolated XDG homes and scripted input only.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -465,4 +472,27 @@ test("Ollama setup uses loopback by default and asks for no secret", async () =>
     config.providers.find((entry) => entry.name === "dev")?.credential,
   ).toBeUndefined();
   expect(await (await runtimeCredentials()).list()).toEqual([]);
+});
+
+test("aex pic list on a broken runtime.json names the file", async () => {
+  const xdg = await mkdtemp(join(tmpdir(), "aex-broken-runtime-"));
+  try {
+    await mkdir(join(xdg, "aex"), { recursive: true });
+    await writeFile(join(xdg, "aex", "runtime.json"), "");
+    const proc = Bun.spawn(
+      ["bun", join(import.meta.dir, "..", "index.ts"), "pic", "list"],
+      {
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, XDG_CONFIG_HOME: xdg },
+      },
+    );
+    const err = await new Response(proc.stderr).text();
+    expect(await proc.exited).not.toBe(0);
+    expect(err).toContain(join(xdg, "aex", "runtime.json"));
+    expect(err).toContain("is not valid JSON");
+    expect(err).not.toContain("Unexpected end of JSON input\n");
+  } finally {
+    await rm(xdg, { recursive: true, force: true });
+  }
 });

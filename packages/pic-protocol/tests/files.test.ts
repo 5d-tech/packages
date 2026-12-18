@@ -1,6 +1,6 @@
 // File memory and credential persistence, isolation and concurrency contract tests.
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runtimeConfigurationStore } from "../src/configuration";
@@ -102,4 +102,34 @@ test("configuration compare-and-set prevents lost updates", async () => {
   expect(
     JSON.parse(await readFile(join(path, "runtime.json"), "utf8")).revision,
   ).toBe(1);
+});
+
+test("a runtime.json that is not JSON names the file and how to fix it", async () => {
+  const path = await directory();
+  const file = join(path, "runtime.json");
+  await writeFile(file, "");
+  const store = runtimeConfigurationStore(path);
+  await expect(store.read()).rejects.toThrow(
+    new RegExp(
+      `${file.replace(/[.*+?^${}()|[\\\]]/g, "\\$&")} is not valid JSON \\(.+\\)\\. Fix the file, or move it aside`,
+    ),
+  );
+});
+
+test("a missing runtime.json is still an empty first-use configuration", async () => {
+  const store = runtimeConfigurationStore(await directory());
+  expect(await store.read()).toEqual({
+    version: 1,
+    revision: 0,
+    providers: [],
+    profiles: [],
+  });
+});
+
+test("a runtime.json that is JSON but the wrong shape keeps its validation error", async () => {
+  const path = await directory();
+  await writeFile(join(path, "runtime.json"), '{"version": 2}');
+  await expect(runtimeConfigurationStore(path).read()).rejects.not.toThrow(
+    "not valid JSON",
+  );
 });
