@@ -158,3 +158,111 @@ test("only OpenRouter recommends an available DeepSeek Flash and exposes optiona
     ),
   ).toBeUndefined();
 });
+
+/** Resolve the built-in adapter through the same registry as AEX. */
+function ollama(baseUrl: string) {
+  const definition = providerRegistry(BUILTIN_PROVIDERS).get("ollama");
+  expect(definition.credential).toBeUndefined();
+  const provider = definition.create({ baseUrl });
+  if (!("catalog" in provider)) throw new Error("Expected a model adapter");
+  return provider;
+}
+
+test("Ollama checks native model capabilities and streams chat through v1", async () => {
+  const models = [
+    {
+      model: "all:4b",
+      capabilities: ["completion", "thinking", "tools", "vision"],
+    },
+    { model: "plain", capabilities: ["completion"] },
+    { model: "embed", capabilities: ["embedding"] },
+    { model: "vision", capabilities: ["vision", "completion"] },
+    { model: "tools", capabilities: ["completion", "tools"] },
+  ];
+  const paths: string[] = [];
+  using server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (request.headers.has("authorization"))
+        return new Response(null, { status: 401 });
+      const { pathname } = new URL(request.url);
+      paths.push(pathname);
+      if (pathname === "/proxy/api/tags" && request.method === "GET")
+        return Response.json({
+          models: [
+            ...models.map(({ model }) => ({ model })),
+            { name: "removed" },
+          ],
+        });
+      if (request.method !== "POST") return new Response(null, { status: 405 });
+      const body = await request.json();
+      if (pathname === "/proxy/api/show") {
+        const match = models.find((entry) => entry.model === body.model);
+        return match
+          ? Response.json(match)
+          : new Response(null, { status: 404 });
+      }
+      if (pathname === "/proxy/v1/chat/completions" && body.model === "all:4b")
+        return new Response("data: [DONE]\n\n", {
+          headers: { "content-type": "text/event-stream" },
+        });
+      return new Response(null, { status: 400 });
+    },
+  });
+  const context = { signal: AbortSignal.timeout(5000), requestId: "test" };
+  for (const suffix of ["", "/v1/"]) {
+    const provider = ollama(`${server.url.href}proxy${suffix}`);
+    paths.length = 0;
+    expect(await provider.catalog(context, new Set(["speech"]))).toEqual([]);
+    expect(paths).toEqual([]);
+    expect(await provider.catalog(context)).toEqual([
+      { id: "all:4b", type: "llm", capabilities: ["tool_use", "vision"] },
+      { id: "plain", type: "llm", capabilities: [] },
+      { id: "vision", type: "llm", capabilities: ["vision"] },
+      { id: "tools", type: "llm", capabilities: ["tool_use"] },
+    ]);
+    const response = await provider.request(context, "chat/completions", {
+      model: "all:4b",
+    });
+    expect(await response.text()).toContain("DONE");
+    expect(paths).toEqual([
+      "/proxy/api/tags",
+      ...Array(6).fill("/proxy/api/show"),
+      "/proxy/v1/chat/completions",
+    ]);
+  }
+});
+
+test("Ollama refuses redirects and invalid metadata, and respects cancellation", async () => {
+  let phase = "redirect";
+  using server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      if (new URL(request.url).pathname === "/api/tags")
+        return Response.json({ models: [{ model: "test" }] });
+      if (new URL(request.url).pathname === "/other" || phase === "ok")
+        return Response.json({ capabilities: ["completion"] });
+      if (phase === "redirect")
+        return Response.redirect(new URL("/other", request.url));
+      if (phase === "invalid")
+        return Response.json({ capabilities: "completion" });
+      return new Response("private upstream detail", { status: 500 });
+    },
+  });
+  const provider = ollama(server.url.href);
+  const context = { signal: AbortSignal.timeout(5000), requestId: "test" };
+  await expect(provider.catalog(context)).rejects.toThrow();
+  phase = "invalid";
+  await expect(provider.catalog(context)).rejects.toThrow("Invalid Ollama");
+  phase = "error";
+  await expect(provider.catalog(context)).rejects.toThrow(
+    "Ollama model details request failed (500)",
+  );
+  phase = "ok";
+  await expect(
+    provider.catalog({ ...context, signal: AbortSignal.abort() }),
+  ).rejects.toThrow();
+  expect(() => ollama("http://example.com")).toThrow("Provider URL");
+});

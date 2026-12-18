@@ -14,6 +14,7 @@ import { fileMemory } from "./files";
 import { boundedText } from "./http";
 import { RECOMMENDED_MAINTENANCE_MODEL } from "./maintenance";
 import { gatewayMedia } from "./media";
+import { OLLAMA_URL, ollamaCatalog } from "./ollama";
 import { BASE, type PaymentWallet, SOLANA, x402Wallet } from "./payments";
 import { webSearchComponent } from "./search";
 import { systemOneDescriptor } from "./systemone";
@@ -372,6 +373,31 @@ export const BUILTIN_PROVIDERS: readonly ProviderDefinition[] = [
         baseUrl: config.baseUrl ?? "",
         credential,
       });
+    },
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    contractVersion: 1,
+    role: "models",
+    fields: [
+      {
+        name: "baseUrl",
+        label: "Ollama server URL",
+        default: OLLAMA_URL,
+        required: false,
+      },
+    ],
+    /** Accept the server root or an existing OpenAI-compatible /v1 URL. */
+    create(config) {
+      const base = providerUrl(config.baseUrl || OLLAMA_URL).replace(
+        /\/v1$/u,
+        "",
+      );
+      return {
+        ...openAICompatibleModels({ baseUrl: `${base}/v1` }),
+        catalog: ollamaCatalog(base),
+      };
     },
   },
   {

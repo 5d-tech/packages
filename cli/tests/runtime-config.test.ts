@@ -423,3 +423,44 @@ test("alias search filters capabilities, escapes labels and ignores an unavailab
   );
   expect(await picker.select("Art", "default")).toBe("draw");
 });
+
+test("Ollama setup uses loopback by default and asks for no secret", async () => {
+  const provider = await addRuntimeProvider(
+    "ollama",
+    "local-models",
+    {},
+    scripted([""]).io,
+  );
+  expect(provider.settings).toEqual({ baseUrl: "http://127.0.0.1:11434" });
+  using server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      if (new URL(request.url).pathname === "/api/tags")
+        return Response.json({ models: [{ name: "local:4b" }] });
+      return Response.json({ capabilities: ["completion", "tools"] });
+    },
+  });
+  const { io } = scripted([
+    "local",
+    "+",
+    "ollama",
+    "dev",
+    server.url.href,
+    "local:4b",
+    "none",
+    "local-files",
+    "yes",
+  ]);
+  await configureRuntime(io, "offline");
+  const config = await (await runtimeConfigStore()).read();
+  expect(config.profiles[0]).toMatchObject({
+    name: "offline",
+    models: "dev",
+    model: "local:4b",
+  });
+  expect(
+    config.providers.find((entry) => entry.name === "dev")?.credential,
+  ).toBeUndefined();
+  expect(await (await runtimeCredentials()).list()).toEqual([]);
+});
