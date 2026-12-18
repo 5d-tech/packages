@@ -478,11 +478,18 @@ export async function runPublish(
             throw new Error("not approved in time; run aex publish again");
           }
           await sleep(Math.min(APPROVAL_POLL_MS, deadline - now()));
+          // A sleep that reaches the deadline ends the wait here: a call
+          // started with no time left would only get a 1 ms timeout (a real
+          // timer, whatever clock is injected) and abort.
+          if (now() >= deadline) {
+            throw new Error("not approved in time; run aex publish again");
+          }
         }
         asked = true;
         try {
           // A stalled call ends at the deadline (as DeadlineExceeded), so the
-          // wait never runs past it.
+          // wait never runs past it. The time left is above 0 here; the floor
+          // only guards a real clock that ticks between the check and this line.
           finalized = await finalize(
             AbortSignal.timeout(Math.max(1, deadline - now())),
           );

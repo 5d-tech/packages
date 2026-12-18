@@ -493,8 +493,11 @@ describe("aex publish when the host asks for an approve", () => {
     expect(run.error?.message).toBe(
       "not approved in time; run aex publish again",
     );
-    // 15 minutes at 3 s a poll: 300 sleeps, 301 finalizes, no more.
-    expect(run.events.filter((e) => e === "finalize")).toHaveLength(301);
+    // 15 minutes at 3 s a poll: 300 finalizes and 300 sleeps, no more. The
+    // last sleep reaches the deadline, so no finalize starts with no time left.
+    expect(run.events.filter((e) => e === "finalize")).toHaveLength(300);
+    expect(run.events.filter((e) => e === "sleep 3000")).toHaveLength(300);
+    expect(run.events.at(-1)).toBe("sleep 3000");
   });
 
   test("a dropped connection during the wait is asked again, and the publish finishes", async () => {
