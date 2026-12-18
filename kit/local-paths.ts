@@ -3,7 +3,7 @@
 // a NUL byte is a binary and is skipped.
 
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 /** A file under the folder, by its relative name, and which of the paths it names. */
 export interface LocalPathHit {
@@ -28,7 +28,7 @@ export async function findLocalPaths(
     const text = bytes.toString("utf8");
     const found = paths.filter((local) => text.includes(local));
     if (found.length > 0)
-      hits.push({ file: path.slice(dir.length + 1), paths: found });
+      hits.push({ file: relative(dir, path), paths: found });
   }
   return hits;
 }
