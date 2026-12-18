@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -27,6 +28,7 @@ import {
   packDirToBytes,
   stageBundle,
 } from "../src/cli/bundleStaging";
+import { runPack } from "../src/cli/pack";
 import { offerPortableCopy } from "../src/cli/portableCopy";
 import { overlongSummary } from "./fixtures/overlong-summary";
 
@@ -81,6 +83,22 @@ test("packDirToBytes applies the same files reference check as aex pack", async 
   await expect(packDirToBytes(sourceDir)).rejects.toThrow(
     /agent\.json: files excludes icon\.png/,
   );
+});
+
+test("packDirToBytes keeps the executable bit, with the modes aex pack writes", async () => {
+  // aex run <folder> once packed every file as 0644, so a bundled binary
+  // (self-modifying-lisp's sbcl) failed in the guest with "Permission denied".
+  await writeFile(join(sourceDir, "run.sh"), "#!/bin/sh\necho hi\n");
+  await chmod(join(sourceDir, "run.sh"), 0o755);
+  const { bytes } = await packDirToBytes(sourceDir);
+  const { modes } = await unpackBundle(bytes);
+  expect(modes.get("run.sh")).toBe(0o755);
+  expect(modes.get("SOUL.md")).toBe(0o644);
+  // A folder runs as it packs: every entry has the mode aex pack gives it.
+  const packed = join(workDir, "packed.axe");
+  await runPack({ sourceDir, outputPath: packed });
+  const fromPack = await unpackBundle(new Uint8Array(await readFile(packed)));
+  expect(Object.fromEntries(modes)).toEqual(Object.fromEntries(fromPack.modes));
 });
 
 test("packDirToBytes fails when agent.json is missing", async () => {
