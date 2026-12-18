@@ -51,7 +51,7 @@ Run `aex --help` or `aex <command> --help` for the options of your build.
 | `aex sdk update [dir]` | Points an agent's SDK dependencies at the versions this aex pins. |
 | `aex scenes install` | Installs Chromium for scenes. Add `--dry-run` to preview the download. |
 | `aex skills install` | Links the build-agent skill into `~/.claude/skills` and `~/.agents/skills`. Replaces an old link, skips a real folder. Add `--dry-run` to preview, and `--json` with it for a report. |
-| `aex docs` | Serves the docs site on this machine and opens it. |
+| `aex docs` | Opens the docs: the hosted site, or a local docs build when there is one. |
 | `aex pack <source-dir>` | Packs a source directory into an agent file. |
 | `aex check <bundle>` | Checks an agent file against its lockfile. |
 | `aex inspect <bundle>` | Prints the lockfile of an agent file. |
@@ -166,14 +166,7 @@ is set. `aex --version` prints the installed kit's version after the CLI's.
 
 ### `aex docs`
 
-Serves the docs site on `127.0.0.1` (port 4790, or any free port) and opens
-it in the browser, with no network and no sign-in. It serves the static
-export of the docs site in 5d-tech/protocols: the `docs/out` of the aex kit
-this aex runs from, or, in a clone of 5d-tech/packages, the one
-`bun run build` in `vendor/protocols/docs/` writes. `--port <n>` picks the
-port, and `--no-open` only prints the URL. Ctrl+C stops it. With no docs
-build, as on an npm install, it opens the hosted docs at
-`https://dev.app.agency/docs` instead (and `--port` has no effect).
+Opens the docs in the browser. Without a local docs build, as on an npm install, it opens the hosted docs at `https://dev.app.agency/docs`. An aex run from a clone of 5d-tech/packages serves the clone's docs build once `bun run build` in `vendor/protocols/docs/` has made one, and an aex run from an aex kit serves the kit's `docs/out`. It serves a build on `127.0.0.1` (port 4790, or any free port) with no network and no sign-in; `--port <n>` picks the port and Ctrl+C stops it. `--no-open` only prints the URL.
 
 ### `aex sdk update [dir]`
 

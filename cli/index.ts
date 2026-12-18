@@ -566,7 +566,7 @@ program
 program
   .command("docs")
   .description(
-    "Serve the docs site on this machine (from the aex kit, or a clone's docs build) and open it; with no build, open the hosted docs",
+    "Open the docs: with no docs build, the hosted docs at https://dev.app.agency/docs; with one (the aex kit's, or a clone's), serve it on 127.0.0.1",
   )
   .option(
     "--port <n>",

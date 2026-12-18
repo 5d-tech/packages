@@ -1,5 +1,5 @@
-// `aex docs`: serves the docs site on this machine and opens it in the
-// browser, with no network and no sign-in.
+// `aex docs`: opens the docs in the browser: the hosted docs, or a local docs
+// build served on 127.0.0.1 (no network, no sign-in) when there is one.
 //
 // The site is the docs app's static export (`docs/out`: mounted at `/docs`,
 // each page a folder with an `index.html`). The aex kit ships
