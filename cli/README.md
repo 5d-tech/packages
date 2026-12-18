@@ -118,8 +118,9 @@ in 5d-tech/agents: each turn sends
 the conversation so far to the model broker and writes the answer. The
 `entrypoint` in `agent.json` is `bun dist/agent.js` (the guest runs Bun) and
 its `files` allowlist is `["dist/**"]`, so build before `aex run` or
-`aex pack`. After the file list, `aex init` prints the next steps: `cd <name>`,
-install, build and `aex run .`, with `bun` in place of `npm` inside the agents repository.
+`aex pack`. After the file list, `aex init` prints the next steps:
+`cd <name>`, install, build and `aex run .`, with `bun` in place of `npm`
+inside the agents repository.
 
 `package.json` names `@portal-protocol/core` and `@5d-tech/agent-core` from npm, at the exact
 versions this aex pins. Where you create the agent determines how it builds.
