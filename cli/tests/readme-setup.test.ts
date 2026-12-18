@@ -3,9 +3,9 @@
 // repository (`docs/lib/setup.ts`, no imports), which the vendored copy under
 // `vendor/protocols` carries. Accepts: the block's commands equal
 // `SETUP_STEPS`, in order. Rejects: a changed, dropped, added or reordered
-// command. The module is loaded through a computed path because silver
-// vendors this repository at `sdk/` without the submodule and typechecks
-// `sdk/cli`, so a static import would fail there with TS2307.
+// command. The module is loaded through a computed path because a project
+// that vendors this repository without the `vendor/protocols` submodule and
+// typechecks `cli` would otherwise fail with TS2307.
 
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
