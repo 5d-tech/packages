@@ -37,7 +37,7 @@ the aex kit is deprecated. to switch to npm, run:
   unset AEX_HOME
   npm i -g @5d-tech/aex-cli
 
-then remove AEX_HOME from your shell profile (~/.zshrc or similar).`;
+then remove AEX_HOME from your shell profile (~/.zshrc or similar)`;
 }
 
 /** Where `runUpgrade` looks and talks. */
