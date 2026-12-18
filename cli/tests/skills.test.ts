@@ -110,19 +110,22 @@ test("--dry-run reports and changes nothing", async () => {
   expect(await lstat(join(home, ".agents")).catch(() => null)).toBeNull();
 });
 
-test("an npm aex ignores a kit named by AEX_HOME", async () => {
-  const previous = process.env.AEX_HOME;
-  process.env.AEX_HOME = kit;
-  try {
-    const report = await installSkills({
-      home,
-      entry: npmEntry,
-      dryRun: true,
-    });
-    expect(report.kind).toBe("npm");
-    expect(report.source).not.toBe(join(kit, ".agents/skills/build-agent"));
-  } finally {
-    if (previous === undefined) delete process.env.AEX_HOME;
-    else process.env.AEX_HOME = previous;
-  }
-});
+test.skipIf(!existsSync(submoduleSkill))(
+  "an npm aex ignores a kit named by AEX_HOME",
+  async () => {
+    const previous = process.env.AEX_HOME;
+    process.env.AEX_HOME = kit;
+    try {
+      const report = await installSkills({
+        home,
+        entry: npmEntry,
+        dryRun: true,
+      });
+      expect(report.kind).toBe("npm");
+      expect(report.source).not.toBe(join(kit, ".agents/skills/build-agent"));
+    } finally {
+      if (previous === undefined) delete process.env.AEX_HOME;
+      else process.env.AEX_HOME = previous;
+    }
+  },
+);
