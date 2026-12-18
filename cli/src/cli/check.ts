@@ -22,6 +22,10 @@ import {
 import { formatBundleIssueLines } from "./bundleIssues";
 import { isRemoteUrl, loadBundleBytes } from "./bundleSource";
 import { noSuchBundleMessage, packDirToBytes } from "./bundleStaging";
+import {
+  missingEntrypointFiles,
+  missingEntrypointMessage,
+} from "./entrypointFiles";
 
 export interface CheckCommandOptions {
   /** Local path or remote `http(s)://` URL to the `.axe` bundle, or an agent folder. */
@@ -72,6 +76,20 @@ export async function runCheck(
     throw new Error(
       `Bundle failed integrity check:\n${formatBundleIssueLines(result.issues).join("\n")}`,
     );
+  }
+  // A folder is checked to run or publish, so it must hold what its entrypoint
+  // runs, with or without a `files` list: the check `aex publish` makes on the
+  // packed file. A bundle file is checked as it is.
+  if (isFolder && result.manifest) {
+    const missing = missingEntrypointFiles(
+      result.manifest,
+      result.lockfile.files.map((file) => file.path),
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        missingEntrypointMessage(result.manifest.entrypoint, missing),
+      );
+    }
   }
   const checked: CheckResult = {
     bundleName: result.lockfile.bundle.name,
