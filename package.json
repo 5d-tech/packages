@@ -11,7 +11,7 @@
   "scripts": {
     "pack:npm": "node scripts/pack-npm.mjs && node scripts/pack-aex.mjs",
     "typecheck": "bun --filter '*' typecheck",
-    "test": "bun test scripts/ && bun --filter '*' test",
+    "test": "bun test scripts/ kit/ && bun --filter '*' test",
     "format": "biome check --write . && bun run lint:anti-slop",
     "format:check": "bun run lint:biome && bun run lint:anti-slop",
     "lint:biome": "biome ci .",
