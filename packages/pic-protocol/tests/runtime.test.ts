@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import vectors from "../../../vendor/protocols/axe/specs/pic-info-vectors.json";
 import type { JsonRecord, ModelProvider, RuntimeTool } from "../src/contracts";
 import { fileMemory } from "../src/files";
 import { createRuntime } from "../src/runtime";
@@ -395,6 +396,29 @@ test("model switches enforce required capabilities and invalidate model-id addre
     store: ephemeralRuntimeStore(),
     models: new Map([["provider", provider]]),
   });
+  /** Fetch the current bindings after each attempted switch. */
+  async function listModels(token: string) {
+    const response = await runtime.fetch(
+      new Request("http://localhost/tokens/models", {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+  const { id, capabilities } = vectors.v3.models.default;
+  const example = await runtime.control.launch({
+    ...identity,
+    grants: [],
+    aliases: {
+      default: {
+        provider: "provider",
+        type: "llm",
+        model: { id, type: "llm", capabilities },
+      },
+    },
+  });
+  expect(await listModels(example.token)).toEqual(vectors.modelList);
   const model = { id: "old", type: "llm" as const, capabilities: ["vision"] };
   const run = await runtime.control.launch({
     ...identity,
@@ -407,6 +431,7 @@ test("model switches enforce required capabilities and invalidate model-id addre
         requiredCapabilities: ["vision"],
       },
       slow: { provider: "provider", model, type: "llm" },
+      missing: { provider: "provider", type: "llm" },
     },
   });
   /** Sends a real broker request and keeps vendor-specific fields intact. */
@@ -450,15 +475,30 @@ test("model switches enforce required capabilities and invalidate model-id addre
       id: "new",
     }),
   ).rejects.toThrow();
+  expect(await listModels(run.token)).toMatchObject({
+    data: [
+      { id: "fast", pinned: "old", capabilities: ["vision"] },
+      { id: "slow", pinned: "old", capabilities: ["vision"] },
+      { id: "missing", available: false, pinned: null, capabilities: [] },
+    ],
+  });
   await runtime.control.switchModel("owner", run.runId, "fast", "provider", {
     ...model,
     id: "new",
+    capabilities: ["vision", "tool_use"],
     requestSchemas: {
       "chat/completions": {
         type: "object",
         properties: { model: { type: "string", enum: ["new"] } },
       },
     },
+  });
+  expect(await listModels(run.token)).toMatchObject({
+    data: [
+      { id: "fast", pinned: "new", capabilities: ["vision", "tool_use"] },
+      { id: "slow", pinned: "old", capabilities: ["vision"] },
+      { id: "missing", capabilities: [] },
+    ],
   });
   expect((await chat("old")).status).toBe(400);
   expect((await chat("fast")).status).toBe(200);
