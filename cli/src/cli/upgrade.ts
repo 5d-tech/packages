@@ -32,9 +32,12 @@ export const NPM_UPDATE_MESSAGE =
 /** What `aex upgrade` prints to stderr when $AEX_HOME is set but holds no kit. */
 export function aexHomeNoKitMessage(path: string): string {
   return `AEX_HOME is set to ${path}, but there's no aex kit there.
-the aex kit is deprecated. to switch to npm:
-  unset AEX_HOME, and remove it from your shell profile
-  npm i -g @5d-tech/aex-cli`;
+
+the aex kit is deprecated. to switch to npm, run:
+  unset AEX_HOME
+  npm i -g @5d-tech/aex-cli
+
+then remove AEX_HOME from your shell profile (~/.zshrc or similar).`;
 }
 
 /** Where `runUpgrade` looks and talks. */

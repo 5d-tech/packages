@@ -700,7 +700,7 @@ describe("the faults that stay faults", () => {
     });
     expect(result).toEqual({ status: "aex-home-no-kit", path: nowhere });
     expect(aexHomeNoKitMessage(nowhere)).toBe(
-      `AEX_HOME is set to ${nowhere}, but there's no aex kit there.\nthe aex kit is deprecated. to switch to npm:\n  unset AEX_HOME, and remove it from your shell profile\n  npm i -g @5d-tech/aex-cli`,
+      `AEX_HOME is set to ${nowhere}, but there's no aex kit there.\n\nthe aex kit is deprecated. to switch to npm, run:\n  unset AEX_HOME\n  npm i -g @5d-tech/aex-cli\n\nthen remove AEX_HOME from your shell profile (~/.zshrc or similar).`,
     );
     expect(sent).toEqual([]);
     expect(fake.requests).toEqual([]);
