@@ -1,9 +1,9 @@
-// `aex docs`: serves the docs site on this machine and opens it in the
-// browser, with no network and no sign-in.
+// `aex docs`: opens the docs in the browser: the hosted docs, or a local docs
+// build served on 127.0.0.1 (no network, no sign-in) when there is one.
 //
 // The site is the docs app's static export (`docs/out`: mounted at `/docs`,
 // each page a folder with an `index.html`). The aex kit ships
-// it at `$AEX_HOME/docs/out` (kit/make-kit.ts builds it); in a clone of
+// it at `docs/out` in the kit folder (kit/make-kit.ts builds it); in a clone of
 // 5d-tech/packages, `bun run build` in `vendor/protocols/docs/` writes it.
 
 import { realpathSync } from "node:fs";
@@ -48,15 +48,14 @@ async function isDirectory(path: string): Promise<boolean> {
 }
 
 /**
- * The docs export to serve: the installed kit's, or, from a clone of
+ * The docs export to serve: the kit this aex runs from, or, from a clone of
  * 5d-tech/packages, the one `bun run build` in `vendor/protocols/docs/`
  * wrote (beside this CLI's `cli/dist/aex.mjs`). Undefined when there is none.
  */
 export async function findDocsDir(
-  env: Readonly<Record<string, string | undefined>> = process.env,
   entry: string | undefined = process.argv[1],
 ): Promise<string | undefined> {
-  const kit = await findKitRoot(env, entry);
+  const kit = await findKitRoot(entry);
   if (kit && (await isFile(join(kit, "docs", "out", "index.html")))) {
     return join(kit, "docs", "out");
   }

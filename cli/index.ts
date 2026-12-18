@@ -33,7 +33,7 @@ import { DEFAULT_DOCS_PORT, findDocsDir, runDocs } from "./src/cli/docs";
 import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
 import { formatInitOutput, runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
-import { aexVersionText, findKitRoot } from "./src/cli/kit";
+import { aexVersionText } from "./src/cli/kit";
 import { runPack } from "./src/cli/pack";
 import { formatPackReport } from "./src/cli/pack-report";
 import { inviteLines, runPublish } from "./src/cli/publish";
@@ -57,11 +57,7 @@ import {
 } from "./src/cli/sessionsCommand";
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
 import { kitUpdateNotice, wantsUpdateNotice } from "./src/cli/updateCheck";
-import {
-  aexHomeNoKitMessage,
-  NPM_UPDATE_MESSAGE,
-  runUpgrade,
-} from "./src/cli/upgrade";
+import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
@@ -102,9 +98,7 @@ if (jsonMeta) program.configureHelp({ formatHelp: jsonHelp });
 program
   .name("aex")
   .description("Create, pack, check, run, and publish axe agents")
-  .version(
-    await aexVersionText(CLI_VERSION, process.env, process.argv[1], jsonMeta),
-  );
+  .version(await aexVersionText(CLI_VERSION, process.argv[1], jsonMeta));
 
 // Fix the runtime location before any VM can write into a mounted directory.
 program.hook("preAction", async (_program, command) => {
@@ -572,7 +566,7 @@ program
 program
   .command("docs")
   .description(
-    "Serve the docs site on this machine (from the aex kit, or a clone's docs build) and open it; with no build, open the hosted docs",
+    "Open the docs: with no docs build, the hosted docs at https://dev.app.agency/docs; with one (the aex kit's, or a clone's), serve it on 127.0.0.1",
   )
   .option(
     "--port <n>",
@@ -639,10 +633,7 @@ program
       const result = await runUpgrade({
         platformUrl: await resolvePlatformUrl(opts.platform),
       });
-      if (result.status === "aex-home-no-kit") {
-        console.error(aexHomeNoKitMessage(result.path));
-        process.exit(1);
-      } else if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
+      if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
       else if (result.status === "up-to-date")
         console.log(`the aex kit is up to date (${result.version})`);
       else

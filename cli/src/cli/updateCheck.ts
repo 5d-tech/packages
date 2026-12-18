@@ -38,7 +38,7 @@ interface UpdateCheckRecord {
 /** Where `kitUpdateNotice` looks and talks. */
 export interface UpdateCheckOptions {
   platformUrl: string;
-  /** Finds the kit (`$AEX_HOME`) and the cache (`$XDG_CACHE_HOME`). */
+  /** Finds the cache (`$XDG_CACHE_HOME`). */
   env?: Readonly<Record<string, string | undefined>>;
   fetchImpl?: typeof fetch;
   /** The clock, in ms since the epoch. */
@@ -171,7 +171,7 @@ export async function kitUpdateNotice(
   // The check sends no token, but the notice points to `aex upgrade`, which
   // refuses a platform that fails this test.
   if (!isTokenSafePlatformUrl(platformUrl)) return undefined;
-  const kitRoot = await findKitRoot(env, entry);
+  const kitRoot = await findKitRoot(entry);
   if (!kitRoot) return undefined;
   const installed = await readKitVersion(kitRoot);
   if (!installed) return undefined;

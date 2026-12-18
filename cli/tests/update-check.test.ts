@@ -76,8 +76,10 @@ afterAll(() => {
 
 let dir: string;
 let kit: string;
-/** The variables the check reads here: the kit and the cache folder. */
-type TestEnv = { AEX_HOME: string; XDG_CACHE_HOME: string };
+/** The running file of the fixture kit. */
+let entry: string;
+/** The variables the check reads here: the cache folder. */
+type TestEnv = { XDG_CACHE_HOME: string };
 
 let env: TestEnv;
 let originalXdg: string | undefined;
@@ -95,15 +97,23 @@ async function login(expiresAt = Date.now() + 10 * 60 * 1000): Promise<void> {
 
 /** Runs the check at `at` (ms since the epoch) against the fake platform. */
 function check(at: number, platformUrl = platform, timeoutMs = 2000) {
-  return kitUpdateNotice({ platformUrl, env, now: () => at, timeoutMs });
+  return kitUpdateNotice({
+    platformUrl,
+    env,
+    entry,
+    now: () => at,
+    timeoutMs,
+  });
 }
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "aex-update-check-test-"));
   kit = join(dir, "kit");
   await mkdir(join(kit, "aex"), { recursive: true });
+  await writeFile(join(kit, "aex", "aex.mjs"), "");
+  entry = join(kit, "aex", "aex.mjs");
   await writeFile(join(kit, "VERSION"), "0.1.0-aaaaaaa\n");
-  env = { AEX_HOME: kit, XDG_CACHE_HOME: join(dir, "cache") };
+  env = { XDG_CACHE_HOME: join(dir, "cache") };
   originalXdg = process.env.XDG_CONFIG_HOME;
   process.env.XDG_CONFIG_HOME = join(dir, "config");
   Object.assign(fake, {
@@ -234,11 +244,38 @@ describe("kitUpdateNotice", () => {
 
   test("no kit, or a kit without a version: no notice and no request", async () => {
     await login();
-    env.AEX_HOME = join(dir, "nowhere");
+    const npm = join(dir, "npm", "dist", "aex.mjs");
+    await mkdir(dirname(npm), { recursive: true });
+    await writeFile(npm, "");
+    entry = npm;
     expect(await check(start)).toBeUndefined();
-    env.AEX_HOME = kit;
+    entry = join(kit, "aex", "aex.mjs");
     await rm(join(kit, "VERSION"));
     expect(await check(start)).toBeUndefined();
+    expect(fake.heads).toBe(0);
+  });
+
+  test("an npm aex with AEX_HOME at a kit gets no notice", async () => {
+    await login();
+    const npm = join(dir, "npm", "dist", "aex.mjs");
+    await mkdir(dirname(npm), { recursive: true });
+    await writeFile(npm, "");
+    entry = npm;
+    const previous = process.env.AEX_HOME;
+    process.env.AEX_HOME = kit;
+    try {
+      expect(
+        await kitUpdateNotice({
+          platformUrl: platform,
+          env: { ...env, AEX_HOME: kit },
+          entry,
+          now: () => start,
+        }),
+      ).toBeUndefined();
+    } finally {
+      if (previous === undefined) delete process.env.AEX_HOME;
+      else process.env.AEX_HOME = previous;
+    }
     expect(fake.heads).toBe(0);
   });
 
@@ -279,14 +316,12 @@ describe("wantsUpdateNotice", () => {
 
 describe("aexVersionText", () => {
   test("adds the installed kit's version", async () => {
-    expect(await aexVersionText("0.1.0", { AEX_HOME: kit })).toBe(
+    expect(await aexVersionText("0.1.0", entry)).toBe(
       "0.1.0 (aex kit 0.1.0-aaaaaaa)",
     );
   });
 
   test("is the CLI version alone without a kit", async () => {
-    expect(
-      await aexVersionText("0.1.0", { AEX_HOME: join(dir, "nowhere") }),
-    ).toBe("0.1.0");
+    expect(await aexVersionText("0.1.0", join(dir, "nowhere"))).toBe("0.1.0");
   });
 });

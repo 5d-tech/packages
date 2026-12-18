@@ -6,7 +6,7 @@
 // build it serves it on loopback and opens the local URL.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,15 +95,34 @@ test("a missing page gets the 404 page, and nothing outside the export is served
   expect((await fetch(`${base}/docs/`, { method: "POST" })).status).toBe(405);
 });
 
-test("the kit's docs export is found from $AEX_HOME", async () => {
-  const kit = await mkdtemp(join(tmpdir(), "aex-docs-kit-"));
+test("the kit's docs export is found from the running kit, not AEX_HOME", async () => {
+  const kit = await realpath(await mkdtemp(join(tmpdir(), "aex-docs-kit-")));
   await mkdir(join(kit, "aex"), { recursive: true });
+  await writeFile(join(kit, "aex", "aex.mjs"), "");
   await mkdir(join(kit, "docs", "out"), { recursive: true });
   await writeFile(join(kit, "docs", "out", "index.html"), "");
-  expect(await findDocsDir({ AEX_HOME: kit }, undefined)).toBe(
-    join(kit, "docs", "out"),
-  );
-  await rm(kit, { recursive: true, force: true });
+  const npm = await realpath(await mkdtemp(join(tmpdir(), "aex-docs-npm-")));
+  await mkdir(join(npm, "dist"), { recursive: true });
+  await writeFile(join(npm, "dist", "aex.mjs"), "");
+  const previous = process.env.AEX_HOME;
+  try {
+    delete process.env.AEX_HOME;
+    expect(await findDocsDir(join(kit, "aex", "aex.mjs"))).toBe(
+      join(kit, "docs", "out"),
+    );
+    process.env.AEX_HOME = join(npm, "elsewhere");
+    expect(await findDocsDir(join(kit, "aex", "aex.mjs"))).toBe(
+      join(kit, "docs", "out"),
+    );
+    // An npm aex with AEX_HOME at a kit does not serve that kit's docs.
+    process.env.AEX_HOME = kit;
+    expect(await findDocsDir(join(npm, "dist", "aex.mjs"))).toBeUndefined();
+  } finally {
+    if (previous === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = previous;
+    await rm(kit, { recursive: true, force: true });
+    await rm(npm, { recursive: true, force: true });
+  }
 });
 
 /** Fakes for `runDocs` that record what it printed and opened. */

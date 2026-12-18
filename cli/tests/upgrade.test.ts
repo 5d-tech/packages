@@ -13,11 +13,9 @@
 //   401 refreshes once and succeeds.
 // Rejects: two 401s (run `aex login`), no login, 503, a 302, a bad or missing
 //   X-Aex-Kit-Version (nothing is downloaded), a failing installer. Before
-//   any request: a platform that is not https and not host-local http, and a
-//   kit folder without aex/aex.mjs.
-// No kit, and no request: with AEX_HOME unset or blank it is an npm install,
-//   told how to update with npm; with AEX_HOME naming a folder that holds no
-//   kit, it is told how to switch to npm.
+//   any request: a platform that is not https and not host-local http.
+// No kit, and no request: an aex whose running file is not <kit>/aex/aex.mjs
+//   is an npm install, told how to update with npm, whatever AEX_HOME says.
 // The download's temp folder is gone after a success and after a failure
 // (TMPDIR points at a per-test folder).
 
@@ -38,6 +36,7 @@ import {
   readdir,
   readFile,
   readlink,
+  realpath,
   rm,
   stat,
   symlink,
@@ -60,11 +59,7 @@ import {
   sessionFolders,
   writeSessionMeta,
 } from "../src/cli/sessionFolders";
-import {
-  aexHomeNoKitMessage,
-  NPM_UPDATE_MESSAGE,
-  runUpgrade,
-} from "../src/cli/upgrade";
+import { NPM_UPDATE_MESSAGE, runUpgrade } from "../src/cli/upgrade";
 
 import { rememberingTurn } from "./rememberingTurn";
 
@@ -165,9 +160,14 @@ let originalXdg: string | undefined;
 let originalTmp: string | undefined;
 let tmp: string;
 
-/** The env `runUpgrade` sees: the installed kit and the stub's marker path. */
+/** The env `runUpgrade` sees: the stub's marker path. */
 function env() {
-  return { AEX_HOME: kit, UPGRADE_MARKER: marker };
+  return { UPGRADE_MARKER: marker };
+}
+
+/** The running file of the installed kit, which makes this aex a kit. */
+function kitEntry() {
+  return join(kit, "aex", "aex.mjs");
 }
 
 /** Builds a kit zip whose install.sh is `script`. */
@@ -203,7 +203,8 @@ async function login(accepted = true): Promise<string> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "aex-upgrade-test-"));
+  // The real path: the kit is found through the running file's real path.
+  dir = await realpath(await mkdtemp(join(tmpdir(), "aex-upgrade-test-")));
   kit = join(dir, "installed");
   await mkdir(join(kit, "aex"), { recursive: true });
   await writeFile(join(kit, "aex", "aex.mjs"), "");
@@ -239,7 +240,8 @@ afterEach(async () => {
 });
 
 /** Runs the upgrade against the fake platform. */
-const upgrade = () => runUpgrade({ platformUrl: platform, env: env() });
+const upgrade = () =>
+  runUpgrade({ platformUrl: platform, env: env(), entry: kitEntry() });
 
 describe("the kit is current", () => {
   test("the installed version stops after the HEAD with no download", async () => {
@@ -436,6 +438,7 @@ command -p ln "$@"
       runUpgrade({
         platformUrl: platform,
         env: { ...installerEnv, UPGRADE_FAULT: fault },
+        entry: kitEntry(),
       });
     return {
       install,
@@ -559,7 +562,8 @@ command -p ln "$@"
     await login();
     await runUpgrade({
       platformUrl: platform,
-      env: { AEX_HOME: `${kit}/../installed`, UPGRADE_MARKER: marker },
+      env: { AEX_HOME: join(dir, "stale"), UPGRADE_MARKER: marker },
+      entry: `${kit}/../installed/aex/aex.mjs`,
     });
     expect(await readFile(marker, "utf8")).toBe(`installed ${kit}\n`);
   });
@@ -642,6 +646,7 @@ describe("the faults that stay faults", () => {
       runUpgrade({
         platformUrl,
         env: env(),
+        entry: kitEntry(),
         fetchImpl: recordingFetch(sent),
       }),
     ).rejects.toThrow("is not https");
@@ -660,66 +665,60 @@ describe("the faults that stay faults", () => {
       runUpgrade({
         platformUrl: "HTTPS://example.test",
         env: env(),
+        entry: kitEntry(),
         fetchImpl: recordingFetch(sent),
       }),
     ).rejects.toThrow("could not reach");
     expect(sent).toEqual(["HTTPS://example.test/aex/kit/download"]);
   });
-
-  test("a folder with aex/ and VERSION but no aex/aex.mjs is not replaced", async () => {
-    await login();
-    await rm(join(kit, "aex", "aex.mjs"));
-    await expect(upgrade()).rejects.toThrow("not an aex kit");
-    expect(fake.requests).toEqual([]);
-    expect(await readFile(join(kit, "VERSION"), "utf8")).toBe(
-      "0.1.0-aaaaaaa\n",
-    );
-  });
 });
 
 describe("no kit", () => {
+  /** An npm install's running file: no kit around it. */
+  async function npmEntry() {
+    const entry = join(dir, "npm", "dist", "aex.mjs");
+    await mkdir(join(dir, "npm", "dist"), { recursive: true });
+    await writeFile(entry, "");
+    return entry;
+  }
+
+  // AEX_HOME says where aex keeps its data; it never makes an aex a kit, so
+  // an npm aex with it set at an old kit (or anywhere) is told the npm steps.
   test.each([
-    [undefined, "unset"],
-    ["", "empty"],
-    ["  ", "only spaces"],
-  ])("AEX_HOME %p (%s) is an npm install, told how to update with npm", async (home) => {
+    ["unset", undefined],
+    ["blank", "  "],
+    ["a missing folder", "missing"],
+    ["a kit folder", "kit"],
+  ])("an npm aex with AEX_HOME %s is told how to update with npm", async (_, name) => {
     await login();
     const sent: string[] = [];
-    const result = await runUpgrade({
-      platformUrl: platform,
-      env: home === undefined ? {} : { AEX_HOME: home },
-      fetchImpl: recordingFetch(sent),
-    });
+    const home = name === "kit" ? kit : name && join(dir, name);
+    // The real process env too, which a lookup of AEX_HOME would read.
+    const previous = process.env.AEX_HOME;
+    if (home === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = home;
+    let result: Awaited<ReturnType<typeof runUpgrade>>;
+    try {
+      result = await runUpgrade({
+        platformUrl: platform,
+        env: home === undefined ? {} : { AEX_HOME: home },
+        entry: await npmEntry(),
+        fetchImpl: recordingFetch(sent),
+      });
+    } finally {
+      if (previous === undefined) delete process.env.AEX_HOME;
+      else process.env.AEX_HOME = previous;
+    }
     expect(result).toEqual({ status: "no-kit" });
     expect(NPM_UPDATE_MESSAGE).toBe(
-      "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest",
+      "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest",
     );
     expect(sent).toEqual([]);
     expect(fake.requests).toEqual([]);
-  });
-
-  // The message names AEX_HOME as given, spaces and all.
-  test.each([
-    ["a missing folder", false, ""],
-    ["an existing folder with no aex/", true, ""],
-    ["a missing folder with spaces around it", false, " "],
-  ])("AEX_HOME set to %s says how to switch to npm", async (_, exists, pad) => {
-    await login();
-    const sent: string[] = [];
-    const nowhere = join(dir, "nowhere");
-    if (exists) await mkdir(nowhere);
-    const home = `${pad}${nowhere}${pad}`;
-    const result = await runUpgrade({
-      platformUrl: platform,
-      env: { AEX_HOME: home },
-      fetchImpl: recordingFetch(sent),
-    });
-    expect(result).toEqual({ status: "aex-home-no-kit", path: home });
-    expect(aexHomeNoKitMessage(home)).toBe(
-      `AEX_HOME is set to ${home}, but there's no aex kit there.\n\nthe aex kit is deprecated. to switch to npm, run:\n  unset AEX_HOME\n  npm i -g @5d-tech/aex-cli\n\nthen remove AEX_HOME from your shell profile (~/.zshrc or similar)`,
+    // The kit the stale AEX_HOME names is untouched.
+    expect(await readFile(join(kit, "VERSION"), "utf8")).toBe(
+      "0.1.0-aaaaaaa\n",
     );
-    expect(sent).toEqual([]);
-    expect(fake.requests).toEqual([]);
   });
 
   test("a platform that is not https is still refused first", async () => {

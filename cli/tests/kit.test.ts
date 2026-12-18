@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { findKitRoot } from "../src/cli/kit";
+import { aexVersionText, findKitRoot } from "../src/cli/kit";
 import {
   sceneMountRestriction,
   selectKitSceneRuntime,
@@ -28,24 +28,74 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test("the kit is $AEX_HOME, or the folder above aex's real path", async () => {
+/** A kit fixture at `<dir>/kit`, and the path of its running file. */
+async function fixtureKit() {
   const kit = join(dir, "kit");
   await mkdir(join(kit, "aex"), { recursive: true });
   await writeFile(join(kit, "aex", "aex.mjs"), "");
-  expect(await findKitRoot({ AEX_HOME: kit }, undefined)).toBe(kit);
-  expect(
-    await findKitRoot({ AEX_HOME: join(dir, "none") }, undefined),
-  ).toBeUndefined();
+  await writeFile(join(kit, "VERSION"), "0.1.0-abc123");
+  return { kit, entry: join(kit, "aex", "aex.mjs") };
+}
+
+test("the kit is the folder above the running file's real path", async () => {
+  const { kit, entry } = await fixtureKit();
+  expect(await findKitRoot(entry)).toBe(kit);
 
   await mkdir(join(dir, "bin"));
-  await symlink(join(kit, "aex", "aex.mjs"), join(dir, "bin", "aex"));
-  expect(await findKitRoot({}, join(dir, "bin", "aex"))).toBe(kit);
+  await symlink(entry, join(dir, "bin", "aex"));
+  expect(await findKitRoot(join(dir, "bin", "aex"))).toBe(kit);
+  expect(await findKitRoot(undefined)).toBeUndefined();
+});
+
+test("a running file that is not <kit>/aex/aex.mjs is not in a kit", async () => {
+  const { kit } = await fixtureKit();
+  await writeFile(join(kit, "aex", "other.mjs"), "");
+  expect(await findKitRoot(join(kit, "aex", "other.mjs"))).toBeUndefined();
+  expect(await findKitRoot(join(kit, "VERSION"))).toBeUndefined();
+});
+
+test("an npm aex is not a kit, whatever AEX_HOME says", async () => {
+  const { kit } = await fixtureKit();
+  const npm = join(dir, "npm", "lib", "node_modules", "@5d-tech", "aex-cli");
+  await mkdir(join(npm, "dist"), { recursive: true });
+  await writeFile(join(npm, "dist", "aex.mjs"), "");
+  const previous = process.env.AEX_HOME;
+  process.env.AEX_HOME = kit;
+  try {
+    expect(await findKitRoot(join(npm, "dist", "aex.mjs"))).toBeUndefined();
+    expect(await aexVersionText("0.1.4", join(npm, "dist", "aex.mjs"))).toBe(
+      "0.1.4",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = previous;
+  }
+});
+
+test("a kit's own aex is a kit, with AEX_HOME unset or elsewhere", async () => {
+  const { kit, entry } = await fixtureKit();
+  const previous = process.env.AEX_HOME;
+  try {
+    delete process.env.AEX_HOME;
+    expect(await findKitRoot(entry)).toBe(kit);
+    expect(await aexVersionText("0.1.4", entry)).toBe(
+      "0.1.4 (aex kit 0.1.0-abc123)",
+    );
+    process.env.AEX_HOME = join(dir, "elsewhere");
+    expect(await findKitRoot(entry)).toBe(kit);
+    expect(await aexVersionText("0.1.4", entry)).toBe(
+      "0.1.4 (aex kit 0.1.0-abc123)",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = previous;
+  }
 });
 
 test("aex run from a checkout is not in a kit", async () => {
   await mkdir(join(dir, "cli"));
   await writeFile(join(dir, "cli", "index.ts"), "");
-  expect(await findKitRoot({}, join(dir, "cli", "index.ts"))).toBeUndefined();
+  expect(await findKitRoot(join(dir, "cli", "index.ts"))).toBeUndefined();
 });
 
 /** Make a kit layout with a stand-in executable. No GUI is needed in CI. */

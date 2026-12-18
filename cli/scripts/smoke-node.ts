@@ -49,7 +49,7 @@ function runNode(
     stdout: "pipe",
     stderr: "pipe",
     // A scratch config home keeps the run off the developer's real config.
-    // A scratch kit keeps the run off an installed one.
+    // A scratch AEX_HOME keeps sessions off the developer's own ~/.aex.
     env: {
       ...process.env,
       TOKENS_URL: "",
@@ -348,12 +348,13 @@ try {
   // The build has no skill when vendor/protocols is not checked out (a git
   // subtree of this repository keeps that folder empty).
   if (existsSync(join(cliDir, "dist/skills/build-agent/SKILL.md"))) {
-    // The scratch kit has no skill, so point AEX_HOME at nothing: the npm copy.
+    // dist/aex.mjs is not in a kit, so the skill is the npm copy even when
+    // AEX_HOME names a folder (here one with a kit's layout).
     const skills = runNode(
       ["skills", "install", "--dry-run", "--json"],
       workDir,
       {
-        AEX_HOME: join(workDir, "no-kit"),
+        AEX_HOME: join(workDir, "kit"),
         HOME: workDir,
       },
     );
