@@ -1,0 +1,33 @@
+{
+  "name": "@axe-protocol/core",
+  "version": "0.1.2",
+  "description": "Read manifests, pack axe agents and check agent files",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pic-info": "./src/pic-info.ts",
+    "./manifest": "./src/manifest.ts",
+    "./mcp-url": "./src/mcp-url.ts",
+    "./model-capabilities": "./src/model-capabilities.ts",
+    "./refs": "./src/refs/index.ts",
+    "./runtime-response": "./src/runtime-response.ts",
+    "./request-schema": "./src/request-schema.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.12",
+    "@types/pako": "2.0.4",
+    "typebox": "1.3.27",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "pako": "2.1.0",
+    "zod": "^4.4.3"
+  }
+}

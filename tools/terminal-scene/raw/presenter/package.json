@@ -1,0 +1,8 @@
+{
+  "name": "aex-scene-presenter",
+  "private": true,
+  "dependencies": {
+    "@zenbu-labs/pixel": "0.3.4",
+    "react": "18.3.1"
+  }
+}

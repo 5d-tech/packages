@@ -1,0 +1,15 @@
+{
+  "note": "Grandfathered anti-slop findings in test code. Counts may fall, never rise. Regenerate with `bun scripts/anti-slop-gate.ts --update` after reducing them.",
+  "total": 63,
+  "files": {
+    "cli/tests/approval-poller.test.ts": 12,
+    "cli/tests/chat.test.ts": 3,
+    "cli/tests/permission-prompt.test.ts": 1,
+    "cli/tests/remote-bundle.test.ts": 7,
+    "cli/tests/rpc-client.test.ts": 1,
+    "cli/tests/run.test.ts": 14,
+    "cli/tests/runtime-session.test.ts": 13,
+    "packages/axe-protocol/src/manifest.test.ts": 4,
+    "packages/portal-protocol/src/v1/v1.test.ts": 8
+  }
+}

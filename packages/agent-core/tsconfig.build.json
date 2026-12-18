@@ -1,0 +1,15 @@
+{
+  // Compiles src/ to dist/ (JavaScript and declarations) for the SDK
+  // npm tarball: scripts/pack-npm.mjs runs it. Tests stay out.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["bun"]
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

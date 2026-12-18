@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.tgz
+.DS_Store
+.env
+.env.*
+
+# Scratch scaffolds of cli/tests/init.test.ts (removed after each run).
+cli/tests/.scaffold-*/
+
+# The kit build's work folder; a failed --release build leaves it for inspection.
+kit/release/.work/
