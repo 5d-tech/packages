@@ -829,6 +829,7 @@ export function createRuntime(options: RuntimeOptions) {
           owned_by: "session",
           pinned: pin.model ?? null,
           available: !!pin.model,
+          capabilities: pin.capabilities,
         })),
       });
     const routeType =
