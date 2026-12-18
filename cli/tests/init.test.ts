@@ -19,6 +19,7 @@ import {
   unpackBundle,
 } from "@axe-protocol/core";
 import { AgentClient } from "@portal-protocol/core/v1";
+import { runtimeConfigStore, setConfigValue } from "../src/cli/config";
 import { saveCredentials } from "../src/cli/credentials";
 import {
   formatInitOutput,
@@ -248,10 +249,37 @@ test("the init command prints the next steps after the file list", async () => {
   expect(lines.at(-7)).toBe("  my-agent/src/agent.ts");
 });
 
-test("the init command omits aex login with a model endpoint", async () => {
-  const byo = await initCommandLines({ TOKENS_URL: "http://127.0.0.1:9/v1" });
-  expect(byo.at(-1)).toBe("  aex run .");
-  expect(byo).not.toContain("  aex login");
+test("the init command omits aex login with a local PIC profile as the default", async () => {
+  const store = await runtimeConfigStore();
+  const config = await store.read();
+  config.providers.push(
+    { name: "router", adapter: "openrouter", settings: {} },
+    {
+      name: "files",
+      adapter: "file-memory",
+      settings: { directory: join(workDir, "memory") },
+    },
+  );
+  config.profiles.push({
+    name: "personal",
+    models: "router",
+    memory: "files",
+    model: "test/model",
+    aliases: {},
+  });
+  await store.write(config);
+  await setConfigValue("pic", "personal");
+  const lines = await initCommandLines({});
+  expect(lines.at(-1)).toBe("  aex run .");
+  expect(lines).not.toContain("  aex login");
+});
+
+test("a TOKENS_URL in the shell is not a model choice: init still lists aex login", async () => {
+  // aex run reads a direct endpoint only from --api-url.
+  const lines = await initCommandLines({
+    TOKENS_URL: "http://127.0.0.1:9/v1",
+  });
+  expect(lines.slice(-2)).toEqual(["  aex login", "  aex run ."]);
 });
 
 test("the init command omits aex login with a stored login", async () => {

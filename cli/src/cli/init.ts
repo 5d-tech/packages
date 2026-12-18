@@ -355,10 +355,11 @@ export function initNextSteps(
 
 /**
  * Whether `aex run` would refuse for lack of a login: the same resolution
- * `aex run` starts with. A model endpoint (`$TOKENS_URL`), a local PIC profile
- * or a stored login all mean no. So does a config that cannot be read: the
- * agent is already written, so `aex init` must not fail over a hint, and
- * `aex run` reports the config error itself.
+ * `aex run` starts with. A local PIC profile as the default or a stored login
+ * means no. (`--api-url` cannot apply to init, and `$TOKENS_URL` in the shell
+ * is not read.) So does a config that cannot be read: the agent is already
+ * written, so `aex init` must not fail over a hint, and `aex run` reports
+ * the config error itself.
  */
 export async function initNeedsLogin(
   resolver: typeof resolveRunMode = resolveRunMode,
