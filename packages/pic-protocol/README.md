@@ -22,7 +22,7 @@ varies by provider.
 The normative interfaces are [RT](https://github.com/5d-tech/protocols/blob/main/axe/specs/RuntimeMCP.md) and
 [the broker](https://github.com/5d-tech/protocols/blob/main/axe/specs/ModelBroker.md).
 
-The [@pic-protocol/core guide](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/sdks/pic-kit.mdx)
+The [@pic-protocol/core guide](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/sdks/pic-protocol.mdx)
 walks through a local server you can test without an API key. It lists a
 model alias, discovers the session format and reads the pinned resource
 before revoking the run.
