@@ -297,6 +297,10 @@ interface AuthorizeParams {
   codeChallenge: string;
 }
 
+/** Printed while a sign-in is in progress: where a waitlisted sign-up ends. */
+export const WAITLIST_HINT =
+  "if sign-up puts you on the waitlist, run `aex login` again once you're in.";
+
 /**
  * Gets an authorization code through the loopback listener: opens the
  * browser at the authorization URL and waits for the redirect.
@@ -321,6 +325,7 @@ async function codeViaLoopback(
     );
     (deps.openUrl ?? openBrowser)(url);
     console.log("waiting for the browser…");
+    console.log(`${WAITLIST_HINT}\n`);
     return { code: await receiver.code, redirectUri: receiver.redirectUri };
   } finally {
     receiver.close();
@@ -346,7 +351,8 @@ async function codeViaPaste(
   console.log(
     `\nTo sign in, open this URL in a browser on any machine:\n\n  ${url}\n`,
   );
-  console.log("After you sign in, the page shows a login code.\n");
+  console.log("After you sign in, the page shows a login code.");
+  console.log(`${WAITLIST_HINT}\n`);
   const pasted = await (deps.prompt ?? promptLine)("Paste the login code: ");
   return { code: parsePastedCode(pasted, params.state), redirectUri };
 }

@@ -19,6 +19,8 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { invalidAgentNameReason } from "@axe-protocol/core/refs";
 import { parseJsonObjectText } from "@portal-protocol/core/v1";
+import { getConfigValue } from "./config";
+import { resolveRunMode } from "./runMode";
 import { sdkDependencies } from "./sdk";
 
 export interface InitCommandOptions {
@@ -177,6 +179,9 @@ function buildManifestJson(name: string): string {
  * the guest's Bun. The banner gives bundled CommonJS code a `require`, which
  * an ES module does not have.
  */
+/** The esbuild a npm-mode scaffold builds with. */
+export const SCAFFOLD_ESBUILD_VERSION = "0.28.2";
+
 export const KIT_BUILD_SCRIPT =
   `esbuild ${SCAFFOLD_SOURCE} --bundle --platform=node --format=esm --target=esnext ` +
   `--outfile=dist/agent.js ` +
@@ -201,7 +206,16 @@ function buildPackageJson(
       : { build: KIT_BUILD_SCRIPT, typecheck: "tsc --noEmit" };
   const toolchain = { "@types/bun": "^1.3.12", typescript: "^6.0.3" };
   const devDependencies =
-    mode.kind === "npm" ? { ...toolchain, esbuild: "0.28.2" } : toolchain;
+    mode.kind === "npm"
+      ? { ...toolchain, esbuild: SCAFFOLD_ESBUILD_VERSION }
+      : toolchain;
+  // npm 11 lists install scripts no one has reviewed on every install. esbuild's
+  // postinstall only checks the binary, but approving the pinned version
+  // (`npm approve-scripts`' own entry) keeps a fresh `npm install` quiet.
+  const allowScripts =
+    mode.kind === "npm"
+      ? { allowScripts: { [`esbuild@${SCAFFOLD_ESBUILD_VERSION}`]: true } }
+      : {};
   const pkg = {
     name: name.toLowerCase(),
     version: "0.1.0",
@@ -210,6 +224,7 @@ function buildPackageJson(
     scripts,
     dependencies: sdk,
     devDependencies,
+    ...allowScripts,
   };
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
@@ -318,25 +333,49 @@ size of every file). Do not edit it by hand.
  * Bun inside the agents repository, npm anywhere else. `name` is the
  * directory `aex init` created, always a child of where it ran (a valid agent
  * name has no path separator, space or shell metacharacter, and is never `.`),
- * so `cd` is always needed and `name` needs no quoting.
+ * so `cd` is always needed and `name` needs no quoting. `needsLogin` adds
+ * `aex login` before the run: set it only when `aex run` would refuse for
+ * lack of a login (`resolveRunMode` says `unauthenticated`).
  */
-export function initNextSteps(name: string, mode: ScaffoldMode): string[] {
+export function initNextSteps(
+  name: string,
+  mode: ScaffoldMode,
+  needsLogin = false,
+): string[] {
   const run = mode.kind === "workspace" ? "bun" : "npm";
   return [
     "next:",
     `  cd ${name}`,
     `  ${run} install`,
     `  ${run} run build`,
+    ...(needsLogin ? ["  aex login"] : []),
     "  aex run .",
   ];
 }
 
+/**
+ * Whether `aex run` would refuse for lack of a login: the same resolution
+ * `aex run` starts with. A model endpoint (`$TOKENS_URL`), a local PIC profile
+ * or a stored login all mean no.
+ */
+export async function initNeedsLogin(
+  resolver: typeof resolveRunMode = resolveRunMode,
+): Promise<boolean> {
+  const mode = await resolver({
+    defaultRuntimeProfile: (await getConfigValue("pic")) ?? undefined,
+  });
+  return mode.kind === "unauthenticated";
+}
+
 /** The lines `aex init` prints: what it created, then what to run next. */
-export function formatInitOutput(result: InitResult): string[] {
+export function formatInitOutput(
+  result: InitResult,
+  needsLogin = false,
+): string[] {
   return [
     `created ${result.path}`,
     ...result.files.map((f) => `  ${result.name}/${f}`),
-    ...initNextSteps(result.name, result.mode),
+    ...initNextSteps(result.name, result.mode, needsLogin),
   ];
 }
 

@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installSkills } from "../src/cli/skills";
+import { formatSkillsReport, installSkills } from "../src/cli/skills";
 
 let dir: string;
 let home: string;
@@ -129,3 +129,19 @@ test.skipIf(!existsSync(submoduleSkill))(
     }
   },
 );
+
+test("the report names the source in words, not the internal kind", () => {
+  const links = [
+    { path: "/h/.claude/skills/build-agent", action: "linked" as const },
+  ];
+  expect(
+    formatSkillsReport({ source: "/k/build-agent", kind: "kit", links }).split(
+      "\n",
+    )[0],
+  ).toBe("build-agent skill from the kit (/k/build-agent)");
+  expect(
+    formatSkillsReport({ source: "/n/build-agent", kind: "npm", links }).split(
+      "\n",
+    )[0],
+  ).toBe("build-agent skill from the npm package (/n/build-agent)");
+});

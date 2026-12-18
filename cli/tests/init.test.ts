@@ -19,16 +19,20 @@ import {
   unpackBundle,
 } from "@axe-protocol/core";
 import { AgentClient } from "@portal-protocol/core/v1";
+import { saveCredentials } from "../src/cli/credentials";
 import {
   formatInitOutput,
+  initNeedsLogin,
   initNextSteps,
   KIT_BUILD_SCRIPT,
   runInit,
   SCAFFOLD_ENTRYPOINT,
+  SCAFFOLD_ESBUILD_VERSION,
   SCAFFOLD_FILES,
   SCAFFOLD_SOURCE,
 } from "../src/cli/init";
 import { runPack } from "../src/cli/pack";
+import type { RunMode } from "../src/cli/runMode";
 import { sdkVersion } from "../src/cli/sdk";
 
 let workDir: string;
@@ -133,6 +137,17 @@ async function checkWorkspaceScaffold(parentDir: string): Promise<void> {
   expect(readme).toContain("bun run build");
 }
 
+test("the npm scaffold approves its pinned esbuild's install script, so npm install is quiet", async () => {
+  const result = await runInit({ name: "my-agent", parentDir: workDir });
+  const pkg = JSON.parse(
+    await readFile(join(result.path, "package.json"), "utf8"),
+  );
+  expect(pkg.devDependencies.esbuild).toBe(SCAFFOLD_ESBUILD_VERSION);
+  expect(pkg.allowScripts).toEqual({
+    [`esbuild@${SCAFFOLD_ESBUILD_VERSION}`]: true,
+  });
+});
+
 test("initNextSteps lists cd, install, build and run with npm outside the agents repository", () => {
   expect(initNextSteps("my-agent", { kind: "npm" })).toEqual([
     "next:",
@@ -153,6 +168,105 @@ test("initNextSteps uses bun inside the agents repository", () => {
   ]);
 });
 
+test("initNextSteps puts aex login before aex run when a login is needed", () => {
+  expect(initNextSteps("my-agent", { kind: "npm" }, true)).toEqual([
+    "next:",
+    "  cd my-agent",
+    "  npm install",
+    "  npm run build",
+    "  aex login",
+    "  aex run .",
+  ]);
+  expect(initNextSteps("my-agent", { kind: "workspace" }, true)).toContain(
+    "  aex login",
+  );
+});
+
+test("initNeedsLogin is true only when aex run would refuse for lack of a login", async () => {
+  const mode = (m: RunMode) => async () => m;
+  expect(
+    await initNeedsLogin(mode({ kind: "unauthenticated", platformUrl: "u" })),
+  ).toBe(true);
+  expect(
+    await initNeedsLogin(mode({ kind: "platform", platformUrl: "u" })),
+  ).toBe(false);
+  expect(await initNeedsLogin(mode({ kind: "byo", apiUrl: "u" }))).toBe(false);
+  expect(await initNeedsLogin(mode({ kind: "local", profile: "p" }))).toBe(
+    false,
+  );
+});
+
+/** Runs `aex init my-agent` from source with a scratch config home. */
+async function initCommandLines(
+  env: Record<string, string>,
+): Promise<string[]> {
+  // A fresh folder per run: `init` refuses to overwrite.
+  const cwd = await mkdtemp(join(workDir, "run-"));
+  const proc = Bun.spawn(
+    ["bun", join(import.meta.dir, "..", "index.ts"), "init", "my-agent"],
+    {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: {
+        ...process.env,
+        TOKENS_URL: "",
+        XDG_CONFIG_HOME: join(workDir, "xdg"),
+        AEX_PLATFORM_URL: "http://127.0.0.1:9",
+        ...env,
+      },
+    },
+  );
+  const out = await new Response(proc.stdout).text();
+  expect(await proc.exited).toBe(0);
+  return out.trimEnd().split("\n");
+}
+
+test("the init command prints the next steps after the file list", async () => {
+  const lines = await initCommandLines({});
+  expect(lines.slice(-6)).toEqual([
+    "next:",
+    "  cd my-agent",
+    "  npm install",
+    "  npm run build",
+    "  aex login",
+    "  aex run .",
+  ]);
+  expect(lines.at(-7)).toBe("  my-agent/src/agent.ts");
+});
+
+test("the init command lists aex login when logged out, and not with a model endpoint", async () => {
+  const loggedOut = await initCommandLines({});
+  expect(loggedOut.slice(-3)).toEqual([
+    "  npm run build",
+    "  aex login",
+    "  aex run .",
+  ]);
+
+  const byo = await initCommandLines({ TOKENS_URL: "http://127.0.0.1:9/v1" });
+  expect(byo.at(-1)).toBe("  aex run .");
+  expect(byo).not.toContain("  aex login");
+});
+
+test("the init command omits aex login with a stored login", async () => {
+  const platformUrl = "http://127.0.0.1:9";
+  const xdg = join(workDir, "xdg");
+  const original = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = xdg;
+  try {
+    await saveCredentials(platformUrl, {
+      kind: "oauth2",
+      refreshToken: "fake-refresh",
+    });
+  } finally {
+    if (original === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = original;
+  }
+  const lines = await initCommandLines({});
+  expect(lines).not.toContain("  aex login");
+  expect(lines.at(-1)).toBe("  aex run .");
+});
+
 test("init output lists the files, then the next steps", async () => {
   const result = await runInit({ name: "my-agent", parentDir: workDir });
   const lines = formatInitOutput(result);
@@ -163,24 +277,6 @@ test("init output lists the files, then the next steps", async () => {
   expect(lines.slice(1 + result.files.length)).toEqual(
     initNextSteps("my-agent", { kind: "npm" }),
   );
-});
-
-test("the init command prints the next steps after the file list", async () => {
-  const proc = Bun.spawn(
-    ["bun", join(import.meta.dir, "..", "index.ts"), "init", "my-agent"],
-    { cwd: workDir, stdout: "pipe", stderr: "pipe" },
-  );
-  const out = await new Response(proc.stdout).text();
-  expect(await proc.exited).toBe(0);
-  const lines = out.trimEnd().split("\n");
-  expect(lines.slice(-5)).toEqual([
-    "next:",
-    "  cd my-agent",
-    "  npm install",
-    "  npm run build",
-    "  aex run .",
-  ]);
-  expect(lines.at(-6)).toBe("  my-agent/src/agent.ts");
 });
 
 test("init refuses to overwrite existing directory", async () => {

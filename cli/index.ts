@@ -31,7 +31,7 @@ import {
 } from "./src/cli/config";
 import { DEFAULT_DOCS_PORT, findDocsDir, runDocs } from "./src/cli/docs";
 import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
-import { formatInitOutput, runInit } from "./src/cli/init";
+import { formatInitOutput, initNeedsLogin, runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
 import { aexVersionText } from "./src/cli/kit";
 import { kitDeprecationNotice } from "./src/cli/kitNotice";
@@ -533,7 +533,10 @@ program
   .action(async (name: string) => {
     try {
       const result = await runInit({ name });
-      for (const line of formatInitOutput(result)) console.log(line);
+      // `aex run` refuses without a login or a model endpoint, so the next
+      // steps list `aex login` only then.
+      for (const line of formatInitOutput(result, await initNeedsLogin()))
+        console.log(line);
     } catch (err) {
       console.error(formatCliError("init", cliErrorMessage(err)));
       process.exit(1);
