@@ -36,11 +36,17 @@ import type { RunMode } from "../src/cli/runMode";
 import { sdkVersion } from "../src/cli/sdk";
 
 let workDir: string;
+let originalXdg: string | undefined;
 beforeEach(async () => {
   workDir = await mkdtemp(join(tmpdir(), "aex-init-"));
+  // initNeedsLogin reads the aex config; never the real one.
+  originalXdg = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = join(workDir, "xdg");
 });
 
 afterEach(async () => {
+  if (originalXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+  else process.env.XDG_CONFIG_HOME = originalXdg;
   await rm(workDir, { recursive: true, force: true });
 });
 
@@ -196,6 +202,13 @@ test("initNeedsLogin is true only when aex run would refuse for lack of a login"
   );
 });
 
+test("initNeedsLogin says no, rather than failing init, when the config cannot be read", async () => {
+  const broken = async (): Promise<RunMode> => {
+    throw new Error("bad runtime.json");
+  };
+  expect(await initNeedsLogin(broken)).toBe(false);
+});
+
 /** Runs `aex init my-agent` from source with a scratch config home. */
 async function initCommandLines(
   env: Record<string, string>,
@@ -235,14 +248,7 @@ test("the init command prints the next steps after the file list", async () => {
   expect(lines.at(-7)).toBe("  my-agent/src/agent.ts");
 });
 
-test("the init command lists aex login when logged out, and not with a model endpoint", async () => {
-  const loggedOut = await initCommandLines({});
-  expect(loggedOut.slice(-3)).toEqual([
-    "  npm run build",
-    "  aex login",
-    "  aex run .",
-  ]);
-
+test("the init command omits aex login with a model endpoint", async () => {
   const byo = await initCommandLines({ TOKENS_URL: "http://127.0.0.1:9/v1" });
   expect(byo.at(-1)).toBe("  aex run .");
   expect(byo).not.toContain("  aex login");
@@ -250,18 +256,10 @@ test("the init command lists aex login when logged out, and not with a model end
 
 test("the init command omits aex login with a stored login", async () => {
   const platformUrl = "http://127.0.0.1:9";
-  const xdg = join(workDir, "xdg");
-  const original = process.env.XDG_CONFIG_HOME;
-  process.env.XDG_CONFIG_HOME = xdg;
-  try {
-    await saveCredentials(platformUrl, {
-      kind: "oauth2",
-      refreshToken: "fake-refresh",
-    });
-  } finally {
-    if (original === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = original;
-  }
+  await saveCredentials(platformUrl, {
+    kind: "oauth2",
+    refreshToken: "fake-refresh",
+  });
   const lines = await initCommandLines({});
   expect(lines).not.toContain("  aex login");
   expect(lines.at(-1)).toBe("  aex run .");

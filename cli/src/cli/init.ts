@@ -174,14 +174,14 @@ function buildManifestJson(name: string): string {
   return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
+/** The esbuild an npm-mode scaffold builds with. */
+export const SCAFFOLD_ESBUILD_VERSION = "0.28.2";
+
 /**
  * The kit scaffold's build: esbuild bundles the agent into one ES module for
  * the guest's Bun. The banner gives bundled CommonJS code a `require`, which
  * an ES module does not have.
  */
-/** The esbuild a npm-mode scaffold builds with. */
-export const SCAFFOLD_ESBUILD_VERSION = "0.28.2";
-
 export const KIT_BUILD_SCRIPT =
   `esbuild ${SCAFFOLD_SOURCE} --bundle --platform=node --format=esm --target=esnext ` +
   `--outfile=dist/agent.js ` +
@@ -356,15 +356,21 @@ export function initNextSteps(
 /**
  * Whether `aex run` would refuse for lack of a login: the same resolution
  * `aex run` starts with. A model endpoint (`$TOKENS_URL`), a local PIC profile
- * or a stored login all mean no.
+ * or a stored login all mean no. So does a config that cannot be read: the
+ * agent is already written, so `aex init` must not fail over a hint, and
+ * `aex run` reports the config error itself.
  */
 export async function initNeedsLogin(
   resolver: typeof resolveRunMode = resolveRunMode,
 ): Promise<boolean> {
-  const mode = await resolver({
-    defaultRuntimeProfile: (await getConfigValue("pic")) ?? undefined,
-  });
-  return mode.kind === "unauthenticated";
+  try {
+    const mode = await resolver({
+      defaultRuntimeProfile: (await getConfigValue("pic")) ?? undefined,
+    });
+    return mode.kind === "unauthenticated";
+  } catch {
+    return false;
+  }
 }
 
 /** The lines `aex init` prints: what it created, then what to run next. */
