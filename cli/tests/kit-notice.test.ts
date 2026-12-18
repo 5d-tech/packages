@@ -13,14 +13,7 @@
 //   from, and exits 0.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import {
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_DEPRECATION_NOTICE } from "../src/cli/kitNotice";

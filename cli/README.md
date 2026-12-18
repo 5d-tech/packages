@@ -716,8 +716,9 @@ your login, settings and sessions carry over.
 keep ~/.aex: aex keeps your sessions and local memory there.
 ```
 
-`<link>` is the path you start aex from, usually `~/.local/bin/aex`, the link
-the kit installer made. Remove it first: if npm's global folder is `~/.local`,
+The `rm` line names the link you start aex from, usually `~/.local/bin/aex`,
+the one the kit installer made; it is left out when you run the kit's
+`aex.mjs` directly. Remove the link first: if npm's global folder is `~/.local`,
 `npm install --global` fails with `EEXIST` while the link is there. Open a new
 terminal afterwards, because bash remembers the old path. `aex skills install`
 points `~/.claude/skills/build-agent` and `~/.agents/skills/build-agent` at the
