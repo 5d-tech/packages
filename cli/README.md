@@ -139,7 +139,7 @@ npm has no kit, so it prints how to update with npm and exits 0, without
 calling the platform:
 
 ```
-npm i -g @5d-tech/aex-cli@latest
+npm install --global @5d-tech/aex-cli@latest
 ```
 
 With a kit, it asks the platform (`--platform`, else the configured one) for

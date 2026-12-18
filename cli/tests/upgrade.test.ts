@@ -711,7 +711,7 @@ describe("no kit", () => {
     }
     expect(result).toEqual({ status: "no-kit" });
     expect(NPM_UPDATE_MESSAGE).toBe(
-      "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest",
+      "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest",
     );
     expect(sent).toEqual([]);
     expect(fake.requests).toEqual([]);

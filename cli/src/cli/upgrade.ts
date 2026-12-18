@@ -20,12 +20,12 @@ export type UpgradeResult =
       /** The kit version now installed. */
       version: string;
     }
-  // Not running from a kit: this aex came from npm, which `npm i -g` updates.
+  // Not running from a kit: this aex came from npm, which `npm install --global` updates.
   | { status: "no-kit" };
 
 /** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
 export const NPM_UPDATE_MESSAGE =
-  "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest";
+  "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest";
 
 /** Where `runUpgrade` looks and talks. */
 export interface UpgradeOptions {

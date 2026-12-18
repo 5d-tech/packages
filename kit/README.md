@@ -90,7 +90,7 @@ guides start at `docs/content/pages/index.mdx`.
   `curl -fsSL https://bun.sh/install | bash`. (The plain chat agent from
   `aex init` also builds with npm alone.)
 - **pnpm**, only for `the-repercussion-machine`, whose scene is a separate
-  app. Install it with `npm install -g pnpm`.
+  app. Install it with `npm install --global pnpm`.
 - **An LLM.** Either an Agency account (`aex login`), or any
   OpenAI-compatible endpoint and its key (ex: OpenRouter).
 
