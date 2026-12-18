@@ -40,12 +40,15 @@ async function npmEntry(): Promise<string> {
   return entry;
 }
 
-/** The approved switch text; `rmLine` is empty when aex was not started from a link. */
+const HINT =
+  "  first remove the aex command you start the kit with (a link or wrapper script)";
+
+/** The approved switch text; `rmLine` is the hint line when aex was not started from a link. */
 function switchText(rmLine: string): string {
   return [
     "the aex kit is deprecated. to switch to npm, run:",
     "",
-    ...(rmLine ? [rmLine] : []),
+    rmLine,
     "  npm install --global @5d-tech/aex-cli",
     "",
     "then open a new terminal and run:",
@@ -70,11 +73,27 @@ describe("on a kit", () => {
     });
   });
 
-  test("started as the kit's own aex.mjs, leaves out rm so it cannot delete the entry file", async () => {
+  test("started as the kit's own aex.mjs, prints the hint instead of rm so it cannot delete the entry file", async () => {
     const entry = await kitEntry();
     const result = await runUpgrade({ entry, home: "/home/ada" });
-    expect(result).toEqual({ status: "kit", message: switchText("") });
+    expect(result).toEqual({ status: "kit", message: switchText(HINT) });
     expect(result.status === "kit" && result.message).not.toContain("rm ");
+  });
+
+  test.each([
+    ["a space", "/home/ada/my bin/aex", "  rm ~/'my bin/aex'"],
+    ["a quote", "/home/ada/it's/aex", "  rm ~/'it'\\''s/aex'"],
+    ["a dollar sign", "/home/ada/$bin/aex", "  rm ~/'$bin/aex'"],
+    [
+      "only safe characters",
+      "/home/ada/.local/bin/aex",
+      "  rm ~/.local/bin/aex",
+    ],
+    ["a space outside home", "/opt/my bin/aex", "  rm '/opt/my bin/aex'"],
+  ])("quotes the rm path with %s", (_, link, rmLine) => {
+    expect(kitSwitchMessage(link, { home: "/home/ada" })).toBe(
+      switchText(rmLine),
+    );
   });
 
   test("shows the home folder as ~", () => {

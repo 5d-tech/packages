@@ -1,5 +1,6 @@
-// The kit deprecation line: every command of an aex that runs from a kit
-// (findKitRoot) prints it once on stderr before it starts. It is local, with
+// The kit deprecation line: every run of an aex that runs from a kit
+// (findKitRoot) prints it once on stderr before commander parses the
+// arguments, so `--help`, `--version` and parse errors print it too. It is local, with
 // no request, and shows with no terminal, in CI and with `--json` (stdout is
 // untouched). `upgrade` prints the full steps instead, and `completion` prints
 // a script that a shell reads, so those two stay quiet.
@@ -14,14 +15,17 @@ export const KIT_DEPRECATION_NOTICE =
 const QUIET_COMMANDS = new Set(["upgrade", "completion"]);
 
 /**
- * The line to print before `command`, or undefined when aex does not run from
- * a kit or the command is `upgrade` or `completion`.
+ * The line to print before `aex <args>` runs, or undefined when aex does not
+ * run from a kit or the command is `upgrade` or `completion`. The command is
+ * the first argument that is not an option; with none (`--help`, `--version`)
+ * the notice prints.
  */
 export async function kitDeprecationNotice(
-  command: string,
+  args: readonly string[],
   entry: string | undefined = process.argv[1],
 ): Promise<string | undefined> {
-  if (QUIET_COMMANDS.has(command)) return undefined;
+  const command = args.find((arg) => !arg.startsWith("-"));
+  if (command !== undefined && QUIET_COMMANDS.has(command)) return undefined;
   return (await findKitRoot(entry)) === undefined
     ? undefined
     : KIT_DEPRECATION_NOTICE;

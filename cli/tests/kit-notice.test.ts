@@ -7,6 +7,8 @@
 //
 // Accepts: a kit command prints the line once on stderr with no terminal, in
 //   CI, with AEX_NO_UPDATE_CHECK, and with --json (stdout still parses).
+//   So do `--help`, `--version`, no arguments and parse errors: the line
+//   prints once, before commander parses.
 // Rejects: nothing prints it on npm (AEX_HOME at a kit or not), or for
 //   `upgrade` and `completion` on a kit.
 // `upgrade` on a kit prints the switch steps, with the link aex was started
@@ -94,6 +96,43 @@ describe("on a kit", () => {
     expect(run.stderr.split("\n")[0]).toBe(KIT_DEPRECATION_NOTICE);
   });
 
+  test.each([
+    ["--help", ["--help"]],
+    ["a command's --help", ["sessions", "--help"]],
+    ["no arguments", []],
+    ["an unknown command", ["nope"]],
+    ["an unknown option", ["--nope"]],
+    ["a missing argument", ["chat"]],
+  ])("%s prints the line once", async (_, args) => {
+    const run = await aex(kitEntry, args);
+    expect(run.stderr.split(KIT_DEPRECATION_NOTICE).length - 1).toBe(1);
+    expect(run.stderr.startsWith(`${KIT_DEPRECATION_NOTICE}\n`)).toBe(true);
+    expect(requests).toEqual([]);
+  });
+
+  test.each([
+    ["--version"],
+    ["-V"],
+  ])("%s prints the line once on stderr and the version alone on stdout", async (flag) => {
+    const run = await aex(kitEntry, [flag]);
+    expect(run.code).toBe(0);
+    expect(run.stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
+    expect(run.stderr).toBe(`${KIT_DEPRECATION_NOTICE}\n`);
+  });
+
+  test("--version --json prints only JSON on stdout", async () => {
+    const run = await aex(kitEntry, ["--version", "--json"]);
+    expect(JSON.parse(run.stdout)).toHaveProperty("version");
+    expect(run.stderr).toBe(`${KIT_DEPRECATION_NOTICE}\n`);
+  });
+
+  test("upgrade --help and completion --help stay quiet", async () => {
+    for (const cmd of ["upgrade", "completion"]) {
+      const run = await aex(kitEntry, [cmd, "--help"]);
+      expect(run.stderr).toBe("");
+    }
+  });
+
   test("with --json, stdout is only the JSON", async () => {
     const run = await aex(kitEntry, ["sessions", "--json"]);
     expect(run.code).toBe(0);
@@ -112,12 +151,15 @@ describe("on a kit", () => {
 
   // Bun resolves a link in process.argv[1] and Node does not, so the link case
   // (rm shown) is in upgrade.test.ts and the Node walkthrough, not here.
-  test("upgrade run as the kit's own aex.mjs leaves out rm, exits 0, and sends nothing", async () => {
+  test("upgrade run as the kit's own aex.mjs prints the hint instead of rm, exits 0, and sends nothing", async () => {
     const run = await aex(kitEntry, ["upgrade"], {
       HOME: join(dir, "elsewhere"),
     });
     expect(run.code).toBe(0);
     expect(run.stdout).not.toContain("rm ");
+    expect(run.stdout).toContain(
+      "  first remove the aex command you start the kit with (a link or wrapper script)\n",
+    );
     expect(run.stdout).toContain("  npm install --global @5d-tech/aex-cli\n");
     expect(run.stderr).toBe("");
     expect(requests).toEqual([]);
@@ -150,6 +192,18 @@ describe("on npm", () => {
     expect(JSON.parse(run.stdout)).toEqual([]);
     expect(run.stderr).toBe("");
     expect(requests).toEqual([]);
+  });
+
+  test.each([
+    [[]],
+    [["--help"]],
+    [["--version"]],
+    [["-V"]],
+    [["nope"]],
+    [["chat"]],
+  ])("%j prints no notice", async (args) => {
+    const run = await aex(npmEntry, args);
+    expect(run.stderr).not.toContain(KIT_DEPRECATION_NOTICE);
   });
 
   test("upgrade says how to update with npm", async () => {

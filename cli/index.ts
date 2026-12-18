@@ -100,13 +100,6 @@ program
   .description("Create, pack, check, run, and publish axe agents")
   .version(await aexVersionText(CLI_VERSION, process.argv[1], jsonMeta));
 
-// The kit deprecation line (src/cli/kitNotice.ts): before a command starts, so
-// a command that exits on its own prints it too. It makes no request.
-program.hook("preAction", async (_program, actionCommand) => {
-  const notice = await kitDeprecationNotice(actionCommand.name());
-  if (notice) console.error(notice);
-});
-
 // Fix the runtime location before any VM can write into a mounted directory.
 program.hook("preAction", async (_program, command) => {
   if (["run", "chat", "doctor"].includes(command.name()))
@@ -1222,5 +1215,11 @@ program
       process.exit(1);
     }
   });
+
+// The kit deprecation line (src/cli/kitNotice.ts): once, before parsing, so
+// `--help`, `--version`, parse errors and commands that exit on their own all
+// print it. It makes no request.
+const kitNotice = await kitDeprecationNotice(process.argv.slice(2));
+if (kitNotice) console.error(kitNotice);
 
 program.parseAsync(process.argv);

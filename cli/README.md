@@ -717,17 +717,25 @@ keep ~/.aex: aex keeps your sessions and local memory there.
 ```
 
 The `rm` line names the link you start aex from, usually `~/.local/bin/aex`,
-the one the kit installer made; it is left out when you run the kit's
-`aex.mjs` directly. Remove the link first: if npm's global folder is `~/.local`,
-`npm install --global` fails with `EEXIST` while the link is there. Open a new
-terminal afterwards, because bash remembers the old path. `aex skills install`
-points `~/.claude/skills/build-agent` and `~/.agents/skills/build-agent` at the
-npm copy of the skill; without it, coding agents keep the kit's old copy. Your
-login and settings (`~/.config/aex`) carry over. Keep `~/.aex`: the npm aex
-keeps its sessions, local memory and runtime state there too. If
-`npm install --global` fails with `EACCES`, your npm prefix needs admin rights;
-see npm's guide to fixing permissions. If `aex` is then not found, add
-`$(npm prefix -g)/bin` to your `PATH`.
+the one the kit installer made. A path with a space or other special
+character is quoted, with `~/` left outside the quotes so the shell still
+expands it (`rm ~/'my bin/aex'`). If you start the kit through a wrapper
+script, or run its `aex.mjs` directly, there is no link to name, so that line
+says to first remove the aex command you start the kit with. Watch for these:
+
+- Remove the link first. If npm's global folder is `~/.local`,
+  `npm install --global` fails with `EEXIST` while the link is there.
+- Open a new terminal afterwards, because bash remembers the old path.
+- `aex skills install` points `~/.claude/skills/build-agent` and
+  `~/.agents/skills/build-agent` at the npm copy of the skill; without it,
+  coding agents keep the kit's old copy.
+- Your login and settings (`~/.config/aex`) carry over.
+- Keep `~/.aex`: the npm aex keeps its sessions, local memory and runtime state
+  there too. If `AEX_HOME` names a custom folder, keep that folder instead. A
+  leftover `~/.aex/aex` does no harm once the link is gone.
+- If `npm install --global` fails with `EACCES`, your npm prefix needs admin
+  rights; see npm's guide to fixing permissions.
+- If `aex` is then not found, add `$(npm prefix -g)/bin` to your `PATH`.
 
 ## Development
 

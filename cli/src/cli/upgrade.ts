@@ -25,11 +25,34 @@ function tildePath(path: string, home: string): string {
     : path;
 }
 
+/** Characters that need no quoting in a shell word. */
+const SAFE_PATH = /^[A-Za-z0-9._/~-]*$/;
+
+/** Quotes `path` for a shell when it holds anything outside `[A-Za-z0-9._/~-]`. */
+function shellQuote(path: string): string {
+  return SAFE_PATH.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
+}
+
+/**
+ * `path` as a shell word. A leading `~/` stays outside the quotes so the shell
+ * still expands it: `~/'my bin/aex'`.
+ */
+function rmTarget(path: string): string {
+  return path.startsWith("~/")
+    ? `~/${shellQuote(path.slice(2))}`
+    : shellQuote(path);
+}
+
+/** Printed where the `rm` line would go when aex was not started from a link. */
+const NO_LINK_HINT =
+  "  first remove the aex command you start the kit with (a link or wrapper script)";
+
 /**
  * The steps to leave the kit. `rm` comes first, because `npm install --global`
  * fails with EEXIST while the kit's link is in the way. It names the link aex
  * was started from, and only when that is a link: run as the kit's own
- * `aex.mjs`, `rm` would delete the kit's entry file, so the line is left out.
+ * `aex.mjs` or through a wrapper script, `rm` would delete the kit's entry
+ * file, so a hint to remove the start command goes there instead.
  */
 export function kitSwitchMessage(
   link: string,
@@ -39,7 +62,7 @@ export function kitSwitchMessage(
   return [
     "the aex kit is deprecated. to switch to npm, run:",
     "",
-    ...(isLink ? [`  rm ${tildePath(link, home)}`] : []),
+    isLink ? `  rm ${rmTarget(tildePath(link, home))}` : NO_LINK_HINT,
     "  npm install --global @5d-tech/aex-cli",
     "",
     "then open a new terminal and run:",
