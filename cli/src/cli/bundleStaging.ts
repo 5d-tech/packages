@@ -157,6 +157,9 @@ export async function packDirToBytes(
     bundleEntries.push({
       path: entry.path,
       bytes: await readFile(entry.absPath),
+      // As `aex pack` does: a file with an execute bit is stored as 0755, so a
+      // bundled binary runs in the guest (axe/specs/file-format.md §3.3).
+      executable: entry.executable,
     });
   }
   bundleEntries.push({
