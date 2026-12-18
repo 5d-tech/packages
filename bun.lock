@@ -14,7 +14,7 @@
     },
     "cli": {
       "name": "@5d-tech/aex-cli",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "bin": {
         "aex": "./dist/aex.mjs",
       },
@@ -50,7 +50,7 @@
     },
     "packages/agent-core": {
       "name": "@5d-tech/agent-core",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@axe-protocol/core": "workspace:*",
         "@portal-protocol/core": "workspace:*",
@@ -79,7 +79,7 @@
     },
     "packages/axe-protocol": {
       "name": "@axe-protocol/core",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "pako": "2.1.0",
         "zod": "^4.4.3",
@@ -93,7 +93,7 @@
     },
     "packages/pic-protocol": {
       "name": "@pic-protocol/core",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@axe-protocol/core": "workspace:*",
         "@modelcontextprotocol/sdk": "1.32.2",
@@ -117,7 +117,7 @@
     },
     "packages/portal-protocol": {
       "name": "@portal-protocol/core",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@noble/hashes": "1.8.0",
       },
@@ -139,7 +139,7 @@
     },
     "packages/scene-loop": {
       "name": "@5d-tech/scene-loop",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@5d-tech/agent-core": "workspace:*",
         "@portal-protocol/core": "workspace:*",

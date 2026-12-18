@@ -1,6 +1,6 @@
 {
   "name": "@axe-protocol/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Read manifests, pack axe agents and check agent files",
   "private": true,
   "type": "module",

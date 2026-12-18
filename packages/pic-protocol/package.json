@@ -1,6 +1,6 @@
 {
   "name": "@pic-protocol/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Provide Personal Intelligence and Context (PIC) to an axe agent through the model broker and runtime MCP profile",
   "private": true,
   "type": "module",
