@@ -1,4 +1,4 @@
-# @silver/scene-loop changelog
+# @5d-tech/scene-loop changelog
 
 Changes to the package's API, newest first. The package is a spike and is
 not published; each entry says what an app must change.
@@ -23,7 +23,7 @@ not published; each entry says what an app must change.
   change in an app. To skip the owner's question, request
   `runtime.schedule: ["resume"]` in `agent.json`.
 - **New.** `isResumeTrigger(history, turnId)`, and `t.resume(text)` in
-  `@silver/scene-loop/testing` to deliver a resume in a test.
+  `@5d-tech/scene-loop/testing` to deliver a resume in a test.
 
 ### Tasks and timers belong to a chat (5D-854)
 

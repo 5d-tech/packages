@@ -1,5 +1,5 @@
 // Approval surface for `aex run` — polls the user's pending runtime approvals
-// (silver.v1, user-authed), filters them to this run's chat session, and hands
+// (the platform app service, user-authed), filters them to this run's chat session, and hands
 // them to a surface (terminal prompt or the chat TUI) to resolve. Three kinds:
 // a connector tool call, a payment, and a grant (the agent asking mid-run for
 // a capability its launch did not grant; see ./approvalGrants.ts).

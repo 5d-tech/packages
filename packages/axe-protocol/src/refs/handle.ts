@@ -37,7 +37,7 @@ const CONSECUTIVE_SEPARATORS = /__/;
 
 /**
  * Handles nobody may claim. Route/product words that would collide with app
- * URLs or read as official ("admin", "silver"), the platform's remote-agent
+ * URLs or read as official ("admin"), the platform's remote-agent
  * owner sentinel ("remote" — also the future system catalog namespace), tombstone /
  * attribution displays ("ghost", "deleted", "anonymous"), and OAuth device-flow
  * surfaces ("device", "authorize-cli"). "me" is unreachable at the 3-char

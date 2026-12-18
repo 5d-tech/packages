@@ -375,7 +375,7 @@ describe("runLogin", () => {
 describe("credential store", () => {
   const home = useTempConfigHome("aex-cred-test-");
 
-  const platform = "https://api.silver.test";
+  const platform = "https://api.agency.test";
 
   test("round-trips the oauth credential and writes 0600", async () => {
     await saveCredentials(platform, {
@@ -434,8 +434,8 @@ describe("credential store", () => {
   });
 
   test("credentialOrigin normalizes to scheme+host+port and rejects garbage", () => {
-    expect(credentialOrigin("https://api.silver.test/some/path?x=1")).toBe(
-      "https://api.silver.test",
+    expect(credentialOrigin("https://api.agency.test/some/path?x=1")).toBe(
+      "https://api.agency.test",
     );
     expect(credentialOrigin("http://localhost:3000/")).toBe(
       "http://localhost:3000",
