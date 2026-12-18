@@ -15,6 +15,16 @@ bun install
 commit; the tests read the conformance vectors from it. What each folder
 holds is in [AGENTS.md](AGENTS.md).
 
+The submodule's URL is relative (`../protocols.git`), so in a clone of a
+fork it points at a `protocols` repository beside the fork. If you have not
+forked protocols too, point it at the original before the update:
+
+```sh
+git submodule init
+git config submodule.vendor/protocols.url https://github.com/5d-tech/protocols.git
+git submodule update
+```
+
 ## Before you open a pull request
 
 ```sh
