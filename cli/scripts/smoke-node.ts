@@ -17,6 +17,7 @@
 // step runs in a pseudo-terminal provided by the Bun test driver.
 
 import { strict as assert } from "node:assert";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -344,21 +345,29 @@ try {
     jsonReport(workDir, ["scenes", "install", "--dry-run"]),
     { browser: "chromium" },
   );
-  // The scratch kit has no skill, so point AEX_HOME at nothing: the npm copy.
-  const skills = runNode(
-    ["skills", "install", "--dry-run", "--json"],
-    workDir,
-    {
-      AEX_HOME: join(workDir, "no-kit"),
-      HOME: workDir,
-    },
-  );
-  if (skills.exitCode !== 0)
-    fail("skills install --dry-run --json", skills.output);
-  const report: { kind?: string; source?: string } = JSON.parse(skills.output);
-  assert.equal(report.kind, "npm");
-  assert.match(report.source ?? "", /dist[\\/]skills[\\/]build-agent$/);
-  console.log("✓ skills install --dry-run --json");
+  // The build has no skill when vendor/protocols is not checked out (a git
+  // subtree of this repository keeps that folder empty).
+  if (existsSync(join(cliDir, "dist/skills/build-agent/SKILL.md"))) {
+    // The scratch kit has no skill, so point AEX_HOME at nothing: the npm copy.
+    const skills = runNode(
+      ["skills", "install", "--dry-run", "--json"],
+      workDir,
+      {
+        AEX_HOME: join(workDir, "no-kit"),
+        HOME: workDir,
+      },
+    );
+    if (skills.exitCode !== 0)
+      fail("skills install --dry-run --json", skills.output);
+    const report: { kind?: string; source?: string } = JSON.parse(
+      skills.output,
+    );
+    assert.equal(report.kind, "npm");
+    assert.match(report.source ?? "", /dist[\\/]skills[\\/]build-agent$/);
+    console.log("✓ skills install --dry-run --json");
+  } else {
+    console.log("- skills install: skipped, the build has no skill");
+  }
   expectRun(
     "matching scene browser installer",
     runNode(["scenes", "install", "--dry-run"], workDir),

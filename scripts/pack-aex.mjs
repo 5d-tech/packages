@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -24,6 +25,12 @@ try {
   mkdirSync(stage);
   execFileSync("bun", ["run", "build"], { cwd: source, stdio: "inherit" });
   cpSync(join(source, "dist"), join(stage, "dist"), { recursive: true });
+  // The build leaves the skill out when vendor/protocols is not checked out.
+  if (!existsSync(join(stage, "dist/skills/build-agent/SKILL.md"))) {
+    throw new Error(
+      "dist has no build-agent skill: run `git submodule update --init` first",
+    );
+  }
   // CI transfers the signed helper from the Mac job. Local Mac packs build it in place.
   if (process.env.AEX_PACK_HELPER) {
     copyFileSync(process.env.AEX_PACK_HELPER, join(stage, "dist/aex-vz"));

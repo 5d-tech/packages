@@ -13,6 +13,7 @@
 // React and Ink for `aex chat` are inlined. The scene renderer keeps
 // playwright-core external so `aex scenes install` uses its pinned installer.
 
+import { existsSync } from "node:fs";
 import { chmod, copyFile, cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -95,10 +96,19 @@ await Promise.all([
 
 // `aex skills install` links this copy for people who installed from npm.
 // Clear the old copy first, so a file deleted upstream does not linger.
+// A checkout that carries this repository without its submodule (a git
+// subtree keeps vendor/protocols empty) builds without the skill;
+// scripts/pack-aex.mjs refuses to pack that build for npm.
+const skillSource = join(
+  cliDir,
+  "../vendor/protocols/.agents/skills/build-agent",
+);
 const skillOut = join(cliDir, "dist/skills/build-agent");
 await rm(skillOut, { recursive: true, force: true });
-await cp(
-  join(cliDir, "../vendor/protocols/.agents/skills/build-agent"),
-  skillOut,
-  { recursive: true },
-);
+if (existsSync(join(skillSource, "SKILL.md"))) {
+  await cp(skillSource, skillOut, { recursive: true });
+} else {
+  console.warn(
+    "vendor/protocols is not checked out: built without the build-agent skill",
+  );
+}
