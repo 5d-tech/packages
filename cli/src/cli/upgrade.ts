@@ -21,11 +21,21 @@ export type UpgradeResult =
       version: string;
     }
   // No kit: this aex came from npm, which `npm i -g` updates.
-  | { status: "no-kit" };
+  | { status: "no-kit" }
+  // $AEX_HOME names a folder that holds no kit (the path as given).
+  | { status: "aex-home-no-kit"; path: string };
 
 /** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
 export const NPM_UPDATE_MESSAGE =
   "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest";
+
+/** What `aex upgrade` prints to stderr when $AEX_HOME is set but holds no kit. */
+export function aexHomeNoKitMessage(path: string): string {
+  return `AEX_HOME is set to ${path}, but there's no aex kit there.
+the aex kit is deprecated. to switch to npm:
+  unset AEX_HOME, and remove it from your shell profile
+  npm i -g @5d-tech/aex-cli`;
+}
 
 /** Where `runUpgrade` looks and talks. */
 export interface UpgradeOptions {
@@ -68,7 +78,10 @@ export async function runUpgrade(
   }
   const kitRoot = await findKitRoot(env);
   if (kitRoot === undefined) {
-    return { status: "no-kit" };
+    const home = env.AEX_HOME;
+    return home?.trim()
+      ? { status: "aex-home-no-kit", path: home }
+      : { status: "no-kit" };
   }
   // install.sh replaces this folder, so it must be a kit: findKitRoot checks
   // only for the aex/ folder.

@@ -63,7 +63,11 @@ import {
 } from "./src/cli/sessionsCommand";
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
 import { kitUpdateNotice, wantsUpdateNotice } from "./src/cli/updateCheck";
-import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
+import {
+  aexHomeNoKitMessage,
+  NPM_UPDATE_MESSAGE,
+  runUpgrade,
+} from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
@@ -653,7 +657,10 @@ program
       const result = await runUpgrade({
         platformUrl: await resolvePlatformUrl(opts.platform),
       });
-      if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
+      if (result.status === "aex-home-no-kit") {
+        console.error(aexHomeNoKitMessage(result.path));
+        process.exit(1);
+      } else if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
       else if (result.status === "up-to-date")
         console.log(`the aex kit is up to date (${result.version})`);
       else

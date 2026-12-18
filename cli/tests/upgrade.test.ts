@@ -57,7 +57,11 @@ import {
   sessionFolders,
   writeSessionMeta,
 } from "../src/cli/sessionFolders";
-import { NPM_UPDATE_MESSAGE, runUpgrade } from "../src/cli/upgrade";
+import {
+  aexHomeNoKitMessage,
+  NPM_UPDATE_MESSAGE,
+  runUpgrade,
+} from "../src/cli/upgrade";
 
 import { rememberingTurn } from "./rememberingTurn";
 
@@ -674,12 +678,29 @@ describe("the faults that stay faults", () => {
     const sent: string[] = [];
     const result = await runUpgrade({
       platformUrl: platform,
-      env: { AEX_HOME: join(dir, "nowhere") },
+      env: {},
       fetchImpl: recordingFetch(sent),
     });
     expect(result).toEqual({ status: "no-kit" });
     expect(NPM_UPDATE_MESSAGE).toBe(
       "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest",
+    );
+    expect(sent).toEqual([]);
+    expect(fake.requests).toEqual([]);
+  });
+
+  test("AEX_HOME set to a folder with no kit says how to switch to npm", async () => {
+    await login();
+    const sent: string[] = [];
+    const nowhere = join(dir, "nowhere");
+    const result = await runUpgrade({
+      platformUrl: platform,
+      env: { AEX_HOME: nowhere },
+      fetchImpl: recordingFetch(sent),
+    });
+    expect(result).toEqual({ status: "aex-home-no-kit", path: nowhere });
+    expect(aexHomeNoKitMessage(nowhere)).toBe(
+      `AEX_HOME is set to ${nowhere}, but there's no aex kit there.\nthe aex kit is deprecated. to switch to npm:\n  unset AEX_HOME, and remove it from your shell profile\n  npm i -g @5d-tech/aex-cli`,
     );
     expect(sent).toEqual([]);
     expect(fake.requests).toEqual([]);
