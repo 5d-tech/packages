@@ -15,7 +15,10 @@ const readme = join(import.meta.dir, "../README.md");
 /** The commands in the first code block under the "Install" heading. */
 function installCommands(text: string): string[] {
   const section = text.split(/^## Install$/m)[1]?.split(/^## /m)[0] ?? "";
-  const block = /```sh\n([\s\S]*?)```/.exec(section)?.[1] ?? "";
+  const block = /```sh\n([\s\S]*?)```/.exec(section)?.[1];
+  if (block === undefined) {
+    throw new Error("cli/README.md has no ```sh block under ## Install");
+  }
   return block
     .split("\n")
     .map((line) => line.trim())
