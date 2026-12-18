@@ -54,7 +54,7 @@ export function formatWelcomeNotice(
     "publish with --public or --open to get an invite link",
     "(whoever signs up with it skips the waitlist).",
     "",
-    "share what you're building: https://discord.gg/7GGDJJB7h3",
+    "meet other builders: https://discord.gg/7GGDJJB7h3",
     // Trailing blank line, so the shell prompt does not follow the notice.
     "",
   ];
