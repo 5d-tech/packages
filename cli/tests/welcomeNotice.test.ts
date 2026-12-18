@@ -103,6 +103,11 @@ describe("fetchWelcomeNotice", () => {
       "  run agents       aex run",
       "  explore agents   https://app.agency",
       "",
+      "publish with --public or --open to get an invite link",
+      "(whoever signs up with it skips the waitlist).",
+      "",
+      "meet other builders: https://discord.gg/7GGDJJB7h3",
+      "",
     ]);
   });
 
@@ -215,6 +220,11 @@ describe("fetchWelcomeNotice", () => {
       "  \x1b[2mbuild agents\x1b[22m     \x1b[1maex init\x1b[22m",
       "  \x1b[2mrun agents\x1b[22m       \x1b[1maex run\x1b[22m",
       "  \x1b[2mexplore agents\x1b[22m   \x1b[1mhttps://app.agency\x1b[22m",
+      "",
+      "publish with --public or --open to get an invite link",
+      "(whoever signs up with it skips the waitlist).",
+      "",
+      "meet other builders: https://discord.gg/7GGDJJB7h3",
       "",
     ]);
     // One accent only: orange on the amount, no other foreground color.
