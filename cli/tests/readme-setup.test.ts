@@ -10,15 +10,16 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
 
 const readme = join(import.meta.dir, "../README.md");
 const setupPath = join(
   import.meta.dir,
   "../../vendor/protocols/docs/lib/setup.ts",
 );
-const { SETUP_STEPS } = (await import(setupPath)) as {
-  SETUP_STEPS: readonly string[];
-};
+const SETUP_STEPS = z
+  .object({ SETUP_STEPS: z.array(z.string()) })
+  .parse(await import(setupPath)).SETUP_STEPS;
 
 /** The commands in the first code block under the "Install" heading. */
 function installCommands(input: string): string[] {
