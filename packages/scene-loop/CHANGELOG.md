@@ -1,7 +1,7 @@
 # @5d-tech/scene-loop changelog
 
-Changes to the package's API, newest first. The package is a spike and is
-not published; each entry says what an app must change.
+Changes to the package's API, newest first. The package is a spike; each
+entry says what an app must change.
 
 ## Unreleased
 
