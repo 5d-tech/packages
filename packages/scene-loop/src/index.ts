@@ -1,5 +1,5 @@
-// @5d-tech/scene-loop: a scene app as an event loop (a spike; see
-// plans/2026-11-04-scene-app-loop.md and this package's README).
+// @5d-tech/scene-loop: a scene app as an event loop (a spike; see this
+// package's README).
 
 export {
   type App,

@@ -9,7 +9,7 @@ A local run connects a Portal client to an agent in a VM. Its PIC profile
 supplies models and context. You can sign in to Agency, configure providers
 or connect a custom implementation. The [architecture overview](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/cli/architecture.mdx)
 walks through a run with Agency text and OpenRouter images. The
-[contributor guide](ARCHITECTURE.md) maps each step to the source.
+[contributor guide](https://github.com/5d-tech/packages/blob/main/cli/ARCHITECTURE.md) maps each step to the source.
 
 The specifications define the formats.
 
@@ -233,7 +233,7 @@ This requires Rosetta, private APFS storage, Docker with Buildx, jq and Zig.
 The npm release includes the signed helper. Source-only kits also need Rust,
 Cargo and Xcode Command Line Tools. The installer downloads a 697 MB Kata
 archive to get the ARM64 kernel. Use `--kernel /absolute/path/to/Image` to
-supply your own. See [setup and isolation](prototype/vz/README.md).
+supply your own. See [setup and isolation](https://github.com/5d-tech/packages/blob/main/cli/prototype/vz/README.md).
 
 Portable agents use ARM64 microsandbox. Agents that declare
 `linux/amd64-glibc` use Apple Virtualization with Rosetta. Both use the same
@@ -482,7 +482,7 @@ directory to get the browser version this copy of aex needs. If chat is
 already open, run the command in another terminal and press Ctrl+] in chat
 to retry. You can also set `SCENE_CHROMIUM` to an existing Chromium executable
 before starting aex. Text chat needs no browser.
-[Pixel renderer setup](../tools/terminal-scene/README.md#pixelgui-renderer)
+[Pixel renderer setup](https://github.com/5d-tech/packages/blob/main/tools/terminal-scene/README.md#pixelgui-renderer)
 
 **Resume a chat from an export.** A host can export one chat as a
 `.tar.gz`: its event log (`events.jsonl`), its state files with their modes
@@ -571,7 +571,7 @@ The default is `auto`, which prefers PixelGUI on macOS and Linux. Use
 `--scene-renderer pixel` to require Pixel and see any runtime startup error.
 In a terminal without Kitty graphics, `auto` opens scenes in a window (see
 below); `--scene-renderer window` always does.
-[Pixel renderer setup](../tools/terminal-scene/README.md#pixelgui-renderer)
+[Pixel renderer setup](https://github.com/5d-tech/packages/blob/main/tools/terminal-scene/README.md#pixelgui-renderer)
 
 Each agent message has its own speaker label. Replies stream as they arrive.
 The terminal renders Markdown in agent replies, including headings, tables,
@@ -758,7 +758,7 @@ says to first remove the aex command you start the kit with. Watch for these:
 - `bun run smoke:node` builds `dist/aex.mjs` and runs it under Node: version,
   init, pack, check, inspect and the chat TUI. It also checks that a pack
   under Node and a pack under Bun give the same bytes.
-- [AGENTS.md](AGENTS.md) has the rules for code in this folder.
+- [AGENTS.md](https://github.com/5d-tech/packages/blob/main/cli/AGENTS.md) has the rules for code in this folder.
 
 ## Local PIC providers
 
@@ -883,7 +883,7 @@ Third-party adapters register from an explicitly trusted executable module:
 `aex providers register ./my-providers.mjs`. They participate in the same setup
 wizard. Select an external memory backend with `providers use <instance> --for
 memory --profile <profile>`, or add a tool/resource component with `--for tools`.
-See [@pic-protocol/core](../packages/pic-protocol/README.md) for public interfaces,
+See [@pic-protocol/core](https://github.com/5d-tech/packages/blob/main/packages/pic-protocol/README.md) for public interfaces,
 server assembly, storage guarantees and current implementation limits.
 
 The independent default implements chat models and durable memory. Additional
@@ -942,7 +942,7 @@ Set `MY_PIC_TOKEN` in the host environment to a session credential scoped to thi
 
 The server owns the session's grants, approvals, renewal and release. AEX checks model aliases at launch and issues a separate credential for its local relay. Closing the relay leaves the upstream session intact. AEX rejects `--model`, `--model-alias`, `--grants` and `--mcp` for these sessions. Use a module if you need fresh credentials or grants for each launch.
 
-See the [public session API](../packages/pic-protocol/README.md#write-a-custom-pic-module) and [Agency with OpenRouter images](examples/agency-images.mjs). The example needs `aex login`, `OPENROUTER_API_KEY`, `PIC_ART_MODEL` and a local agent with an `art` image alias. In a source checkout, bundle it for Node before registering it.
+See the [public session API](https://github.com/5d-tech/packages/blob/main/packages/pic-protocol/README.md#write-a-custom-pic-module) and [Agency with OpenRouter images](https://github.com/5d-tech/packages/blob/main/cli/examples/agency-images.mjs). The example needs `aex login`, `OPENROUTER_API_KEY`, `PIC_ART_MODEL` and a local agent with an `art` image alias. In a source checkout, bundle it for Node before registering it.
 
 ```sh
 bun build cli/examples/agency-images.mjs --target node --outfile ./my-pic.mjs
@@ -1069,5 +1069,5 @@ catalog-backed image counts, reference counts, resolution tiers and aspect ratio
 speech speed is configurable where supported. Vercel retains one output and one
 inline edit image. Image idempotency records live under
 `$AEX_HOME/generations` and survive runtime restarts. See the
-[runtime media and payment extension guide](../packages/pic-protocol/README.md)
+[runtime media and payment extension guide](https://github.com/5d-tech/packages/blob/main/packages/pic-protocol/README.md)
 for adapter boundaries and current limits.

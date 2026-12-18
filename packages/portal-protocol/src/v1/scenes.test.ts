@@ -297,7 +297,7 @@ test("custom commands require a registered handler before acceptance", async () 
 });
 
 // The POC departs from Portal.md here: input during a turn waits for it
-// instead of a 409 (plans/2026-11-03-scenes-poc.md).
+// instead of a 409.
 test("custom input during a turn waits for it, while rejection is durable and does not start a turn", async () => {
   await withSceneFixture(async ({ session }) => {
     await install(session);
@@ -1053,8 +1053,8 @@ test("the event stream is gzipped only when the hook is set and the client accep
   }
 });
 
-// Scene calls (plans/2026-11-03-scenes-poc.md): code handles them at once,
-// even during a turn, and they open no turn.
+// Scene calls: code handles them at once, even during a turn, and they open
+// no turn.
 const sceneCalls = (ran: string[]): AgentServerOptions["sceneCalls"] => ({
   handles: (input) => input.name === "save",
   run: (ctx) => {

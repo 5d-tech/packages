@@ -2,8 +2,8 @@
 
 A spike: an agent with a scene, written as an event loop. A coding agent
 building one should read the build-agent skill's
-[scene-app.md](https://github.com/5d-tech/protocols/blob/main/.agents/skills/build-agent/scene-app.md). The design is in
-[plans/2026-11-04-scene-app-loop.md](https://github.com/5d-tech/protocols/blob/main/plans/2026-11-04-scene-app-loop.md).
+[scene-app.md](https://github.com/5d-tech/protocols/blob/main/.agents/skills/build-agent/scene-app.md). The
+guide is [@5d-tech/scene-loop](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/sdks/scene-loop.mdx).
 It sits on the scene kit in `@5d-tech/agent-core` (the wire) and the SDK's
 `createAgentServer` (Portal). It does not run on Pi.
 

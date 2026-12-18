@@ -1,7 +1,7 @@
 // What a scene kit sends between the agent and the scene, as `custom`
 // events (agent to scene) and `custom` commands (scene to agent). It runs in
-// both places, so it imports types only. A proof of concept
-// (plans/2026-11-03-scenes-poc.md); none of it is Portal.
+// both places, so it imports types only. A proof of concept; none of it is
+// Portal.
 //
 // Agent to scene:
 //   kit.reply  { id, ok, value | error }   the answer to one call

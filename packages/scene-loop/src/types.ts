@@ -1,5 +1,4 @@
-// The types of a scene app written as an event loop (a spike; see
-// plans/2026-11-04-scene-app-loop.md). Five nouns:
+// The types of a scene app written as an event loop (a spike). Five nouns:
 //
 //   state   the app's data, owned by agent code: one object for the app,
 //           and optionally one per session (chat);

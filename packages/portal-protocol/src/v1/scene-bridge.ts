@@ -577,7 +577,7 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
       if (!port) return fail("scene-not-connected");
       if (!visible) return fail("not-visible");
       // A turn in progress does not hold a send back: the agent handles a
-      // scene call at once and queues other input (plans/2026-11-03-scenes-poc.md).
+      // scene call at once and queues other input.
       if (mode !== "live") return fail("not-ready-or-busy");
       const requestId = crypto.randomUUID();
       return new Promise((resolve, reject) => {

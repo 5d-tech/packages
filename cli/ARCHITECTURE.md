@@ -48,7 +48,7 @@ Keep the conversation ID, the Portal bearer and PIC access separate. A saved con
 - **Configured.** [runtimeConfig.ts](src/cli/runtimeConfig.ts) saves account and profile choices. [localRuntime.ts](src/cli/localRuntime.ts) assembles providers, resolves grants and serves the session. [composePic](../packages/pic-protocol/src/hybrid.ts) delegates either all model traffic or all context traffic to Agency. Context determines who handles approvals.
 - **Custom.** [customPic.ts](src/cli/customPic.ts) loads a trusted host module or attaches to a provisioned HTTP session. It checks returned model aliases against the manifest. [The image example](examples/agency-images.mjs) delegates just one alias to another provider.
 
-The public extension point is [`PicSession`](../packages/pic-protocol/src/session.ts). Configured and custom implementations share the local listener. Keep CLI concerns such as terminal prompts and the VM lifecycle in AEX. For a new routing policy, start with the [module guide](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/sdks/pic-kit.mdx#write-a-custom-pic-module).
+The public extension point is [`PicSession`](../packages/pic-protocol/src/session.ts). Configured and custom implementations share the local listener. Keep CLI concerns such as terminal prompts and the VM lifecycle in AEX. For a new routing policy, start with the [module guide](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/sdks/pic-protocol.mdx#write-a-custom-pic-module).
 
 ## Lifetime and failure paths
 
