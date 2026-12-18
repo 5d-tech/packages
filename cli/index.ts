@@ -653,15 +653,11 @@ program
       const result = await runUpgrade({
         platformUrl: await resolvePlatformUrl(opts.platform),
       });
-      if (result.status === "no-kit") {
-        console.log(NPM_UPDATE_MESSAGE);
-      } else {
-        console.log(
-          result.status === "up-to-date"
-            ? `the aex kit is up to date (${result.version})`
-            : "run `aex sdk update` in each agent to take the new SDK",
-        );
-      }
+      if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
+      else if (result.status === "up-to-date")
+        console.log(`the aex kit is up to date (${result.version})`);
+      else
+        console.log("run `aex sdk update` in each agent to take the new SDK");
     } catch (err) {
       console.error(formatCliError("upgrade", cliErrorMessage(err)));
       process.exit(1);
