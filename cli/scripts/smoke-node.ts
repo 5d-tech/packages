@@ -774,6 +774,22 @@ try {
     exitCode: 0,
     includes: "integrity check passed",
   });
+  const folderCheck = runNode(["check", "./smoke-agent"], workDir);
+  expectRun("check on a folder", folderCheck, {
+    exitCode: 0,
+    includes:
+      "  note: on a folder this checks structure, the manifest and the size caps",
+  });
+  if (folderCheck.output.includes("tamper-proof"))
+    fail("check on a folder", "printed the checksum note");
+  expectRun(
+    "check on a packed file keeps the checksum note",
+    runNode(["check", "smoke.axe"], workDir),
+    {
+      exitCode: 0,
+      includes: "not tamper-proof (bundles are unsigned)",
+    },
+  );
   expectRun("inspect", runNode(["inspect", "smoke.axe"], workDir), {
     exitCode: 0,
     includes: "smoke-agent@0.1.0",

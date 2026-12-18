@@ -31,7 +31,7 @@ import {
   serializeLockfile,
   unpackBundle,
 } from "@axe-protocol/core";
-import { runCheck } from "../src/cli/check";
+import { checkSummaryLines, runCheck } from "../src/cli/check";
 import { runInspect } from "../src/cli/inspect";
 import { runPack } from "../src/cli/pack";
 import { overlongSummary } from "./fixtures/overlong-summary";
@@ -429,6 +429,26 @@ test("check of a packed file does not report a folder", async () => {
   const out = join(workDir, "agent.axe");
   await runPack({ sourceDir, outputPath: out });
   expect((await runCheck({ bundlePath: out })).folder).toBeUndefined();
+});
+
+test("check summary on a folder names what it checks, not the checksum note", async () => {
+  const lines = checkSummaryLines(await runCheck({ bundlePath: sourceDir }));
+  expect(lines).toEqual([
+    "✓ integrity check passed: test-agent@0.1.0",
+    "  files: 4",
+    "  note: on a folder this checks structure, the manifest and the size caps",
+  ]);
+});
+
+test("check summary on a packed file keeps the checksum note", async () => {
+  const out = join(workDir, "agent.axe");
+  await runPack({ sourceDir, outputPath: out });
+  const lines = checkSummaryLines(await runCheck({ bundlePath: out }));
+  expect(lines).toEqual([
+    "✓ integrity check passed: test-agent@0.1.0",
+    "  files: 4",
+    "  note: checks checksums against the lockfile; not tamper-proof (bundles are unsigned)",
+  ]);
 });
 
 test("check of a folder without agent.json gives run's error", async () => {

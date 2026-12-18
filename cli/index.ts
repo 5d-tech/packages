@@ -13,7 +13,7 @@ import { openBrowser, runLogin, runLogout, runWhoami } from "./src/cli/auth";
 import { runChat } from "./src/cli/chatCommand";
 import { exportMaxBytes } from "./src/cli/chatExport";
 import type { SceneRendererMode } from "./src/cli/chatScenes";
-import { runCheck } from "./src/cli/check";
+import { checkSummaryLines, runCheck } from "./src/cli/check";
 import {
   generateCompletionScript,
   parseCompletionShell,
@@ -1006,15 +1006,7 @@ program
         console.log(JSON.stringify({ ok: true, ...result }, null, 2));
         return;
       }
-      console.log(
-        `✓ integrity check passed: ${result.bundleName}@${result.bundleVersion}`,
-      );
-      console.log(`  files: ${result.fileCount}`);
-      if (result.folder)
-        console.log(`  (checked folder ${bundle}, not a packed .axe)`);
-      console.log(
-        "  note: checks checksums against the lockfile; not tamper-proof (bundles are unsigned)",
-      );
+      for (const line of checkSummaryLines(result)) console.log(line);
       for (const warning of result.warnings) {
         console.error(`warning: ${warning}`);
       }

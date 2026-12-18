@@ -212,7 +212,7 @@ limits, and the SHA-256 of every file matches `ai.lock.json`. `<bundle>` is a
 local path or an `http(s)://` URL. It also accepts an agent folder, which it
 packs in memory the way `aex run` does and writes nowhere. On a folder the
 check covers structure, the manifest and the size caps; the checksums are
-made from the same files, so they prove nothing.
+made from the same files, so they always match.
 
 This is an integrity check, not a signature check: a person who changes a
 file can also change the lockfile. Agent files are not signed today.

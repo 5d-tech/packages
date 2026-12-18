@@ -79,3 +79,19 @@ export async function runCheck(
   if (isFolder) checked.folder = true;
   return checked;
 }
+
+/**
+ * The lines `aex check` prints on success, before any warnings. A folder is
+ * packed in memory from the same files the lockfile is made from, so its
+ * checksums always match and the checksum note would mislead; it says what a
+ * folder check covers instead.
+ */
+export function checkSummaryLines(result: CheckResult): string[] {
+  return [
+    `✓ integrity check passed: ${result.bundleName}@${result.bundleVersion}`,
+    `  files: ${result.fileCount}`,
+    result.folder
+      ? "  note: on a folder this checks structure, the manifest and the size caps"
+      : "  note: checks checksums against the lockfile; not tamper-proof (bundles are unsigned)",
+  ];
+}
