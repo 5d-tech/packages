@@ -13,7 +13,10 @@ esac
 (cd "$stage" && bun install --frozen-lockfile --ignore-scripts --linker hoisted "$@")
 cp pixel.cjs "$stage/entry.cjs"
 mkdir -p "$output"
-bun build "$stage/entry.cjs" --target=node --format=cjs --outfile "$output/pixel.cjs"
+# Bundle from inside the stage with a relative entry, so the comments Bun
+# writes read node_modules/... and not the temp folder's path.
+out=$(cd "$output" && pwd)
+(cd "$stage" && bun build ./entry.cjs --target=node --format=cjs --outfile "$out/pixel.cjs")
 cp presenter/LICENSE.pixel "$output/NOTICE.pixel"
 for dep in react react-reconciler scheduler loose-envify js-tokens; do
   cp "$stage/node_modules/$dep/LICENSE" "$output/NOTICE.$dep"

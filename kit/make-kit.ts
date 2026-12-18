@@ -20,6 +20,9 @@
 // copied, so a new folder there stays out of the kit until it is added here.
 // The kit carries the protocols commit the submodule is pinned at.
 //
+// Before zipping, the build scans the kit's text files for this repository's
+// path, and fails if any names it.
+//
 // Output in <out>: aex-kit-<version>.zip, and `latest`, which holds the
 // version, so a host can find the zip.
 //
@@ -33,6 +36,7 @@ import {
   cp,
   mkdir,
   readFile,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -45,6 +49,7 @@ import {
   parseJsonObjectText,
 } from "@portal-protocol/core/v1";
 import { type JsonField, jsonString } from "../cli/src/cli/json.ts";
+import { findLocalPaths } from "./local-paths.ts";
 
 const repo = join(import.meta.dir, "..");
 const protocols = join(repo, "vendor", "protocols");
@@ -191,7 +196,18 @@ await symlink("AGENTS.md", join(kit, "CLAUDE.md"));
 await copyFile(join(repo, "kit/install.sh"), join(kit, "install.sh"));
 await writeFile(join(kit, "VERSION"), `${version}\n`);
 
-// 4. The zip, and the version beside it.
+// 4. Refuse to pack this repository's path. A text file that names it leaked
+// from the build (the docs search index once did), so the build fails.
+const leaks = await findLocalPaths(kit, [
+  ...new Set([await realpath(repo), repo]),
+]);
+if (leaks.length > 0) {
+  throw new Error(
+    `the kit names paths of this machine:\n${leaks.map((hit) => `${hit.file}: ${hit.paths}`).join("\n")}`,
+  );
+}
+
+// 5. The zip, and the version beside it.
 const zipName = release ? "aex-kit.zip" : `aex-kit-${version}.zip`;
 const versionName = release ? "VERSION" : "latest";
 // zip adds to an archive that exists, so a release replaces the old one.
