@@ -15,7 +15,9 @@ const readme = join(import.meta.dir, "../README.md");
 /** The commands in the first code block under the "Install" heading. */
 function installCommands(text: string): string[] {
   const section = text.split(/^## Install$/m)[1]?.split(/^## /m)[0] ?? "";
-  const block = /```sh\n([\s\S]*?)```/.exec(section)?.[1];
+  // The block ends at a line of three or more backticks and nothing else but
+  // trailing spaces or tabs (CommonMark), not at "```oops".
+  const block = /^```sh[ \t]*\n([\s\S]*?)^`{3,}[ \t]*$/m.exec(section)?.[1];
   if (block === undefined) {
     throw new Error("cli/README.md has no ```sh block under ## Install");
   }
@@ -24,6 +26,13 @@ function installCommands(text: string): string[] {
     .map((line) => line.trim())
     .filter((line) => line !== "");
 }
+
+test("a line that only starts with backticks does not close the block", () => {
+  const text = `## Install\n\n\`\`\`sh\n${SETUP_STEPS.join("\n")}\n\`\`\`oops\nextra command\n\`\`\`\n`;
+  const commands = installCommands(text);
+  expect(commands).toContain("extra command");
+  expect(commands).not.toEqual([...SETUP_STEPS]);
+});
 
 test("the README Install commands are the shared SETUP_STEPS, in order", async () => {
   expect(installCommands(await readFile(readme, "utf8"))).toEqual([
