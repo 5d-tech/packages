@@ -37,6 +37,7 @@ beforeEach(async () => {
   process.env.XDG_CONFIG_HOME = root;
   delete process.env.TOKENS_URL;
   await mkdir(join(root, "agent"));
+  await writeFile(join(root, "agent", "agent.js"), "");
   await writeFile(
     join(root, "agent", "agent.json"),
     JSON.stringify({

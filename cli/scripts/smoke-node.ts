@@ -308,6 +308,7 @@ try {
   });
   const dir = join(separate, "fixture");
   await mkdir(dir);
+  await writeFile(join(dir, "agent.js"), "");
   await writeFile(
     join(dir, "agent.json"),
     JSON.stringify({

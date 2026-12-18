@@ -143,7 +143,7 @@ export async function packDirToBytes(
 
   // Check a direct script invocation against the files actually packed.
   // Compound commands can build files or change directories before launch.
-  if (manifest.files && /^(?:bun|node) [\w./-]+$/.test(manifest.entrypoint)) {
+  if (/^(?:bun|node) [\w./-]+$/.test(manifest.entrypoint)) {
     const missing = missingEntrypointFiles(
       manifest,
       entries.map((entry) => entry.path),

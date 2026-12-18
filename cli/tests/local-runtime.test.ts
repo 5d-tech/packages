@@ -260,6 +260,7 @@ test("a separate Portal client can resume the run without a PIC token or platfor
     delete process.env.TOKENS_URL;
     const source = join(directory, "agent");
     await mkdir(source);
+    await writeFile(join(source, "agent.js"), "");
     await writeFile(
       join(source, "agent.json"),
       JSON.stringify({
@@ -364,6 +365,7 @@ test("a signed-out first run can set up local PIC and continue without login", a
     delete process.env.TOKENS_URL;
     const source = join(directory, "agent");
     await mkdir(source);
+    await writeFile(join(source, "agent.js"), "");
     await writeFile(
       join(source, "agent.json"),
       JSON.stringify({

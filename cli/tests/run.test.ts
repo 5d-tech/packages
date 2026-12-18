@@ -958,6 +958,7 @@ beforeEach(async () => {
     `{"name":"run-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun agent.js"}\n`,
   );
   await writeFile(join(sourceDir, "SOUL.md"), "the soul\n");
+  await writeFile(join(sourceDir, "agent.js"), "");
   // Session folders go under the test's folder, not ~/.aex.
   previousAexHome = process.env.AEX_HOME;
   process.env.AEX_HOME = join(workDir, "aex-home");
