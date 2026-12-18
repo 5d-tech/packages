@@ -113,6 +113,11 @@ export function assertSafeBundleFileName(fileName: string): string {
  * the developer's working tree. Local runs are always unsigned (agrt only
  * integrity-checks bundles), so no signing happens here.
  */
+/** The error text for a bundle argument that is neither a file nor a folder. */
+export function noSuchBundleMessage(path: string): string {
+  return `No such bundle or directory: ${path}`;
+}
+
 export async function packDirToBytes(
   sourceDir: string,
 ): Promise<{ bytes: Uint8Array; fileName: string; manifest: AgentManifest }> {
@@ -240,7 +245,7 @@ export async function stageBundle(
   try {
     const info = await stat(bundleOrDir).catch(() => null);
     if (!info) {
-      throw new Error(`No such bundle or directory: ${bundleOrDir}`);
+      throw new Error(noSuchBundleMessage(bundleOrDir));
     }
 
     let fileName: string;

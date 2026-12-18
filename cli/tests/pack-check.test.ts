@@ -411,21 +411,46 @@ test("check accepts an already-published bundle whose summary is over the cap", 
   expect(checked.bundleName).toBe("fixture-agent");
 });
 
-test("check of a folder tells the person to pack first", async () => {
-  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
-    `${sourceDir} is a folder — run aex pack ${sourceDir}, then check test-agent.axe`,
-  );
+test("check of a built folder passes and writes no .axe", async () => {
+  const before = await readdir(workDir);
+  const sourceBefore = await readdir(sourceDir);
+  const checked = await runCheck({ bundlePath: sourceDir });
+  expect(checked).toMatchObject({
+    bundleName: "test-agent",
+    bundleVersion: "0.1.0",
+    fileCount: 4,
+    folder: true,
+  });
+  expect(await readdir(workDir)).toEqual(before);
+  expect(await readdir(sourceDir)).toEqual(sourceBefore);
 });
 
-test("check of a folder without agent.json says so", async () => {
+test("check of a packed file does not report a folder", async () => {
+  const out = join(workDir, "agent.axe");
+  await runPack({ sourceDir, outputPath: out });
+  expect((await runCheck({ bundlePath: out })).folder).toBeUndefined();
+});
+
+test("check of a folder without agent.json gives run's error", async () => {
   await rm(join(sourceDir, "agent.json"));
   await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
-    `${sourceDir} is a folder with no readable agent.json — check an .axe file`,
+    `Missing agent.json in ${sourceDir}`,
   );
 });
 
-test("check of a missing path still reports the file error", async () => {
-  await expect(
-    runCheck({ bundlePath: join(workDir, "nope.axe") }),
-  ).rejects.toThrow(/ENOENT/);
+test("check of a missing path gives run's sentence", async () => {
+  const missing = join(workDir, "nope.axe");
+  await expect(runCheck({ bundlePath: missing })).rejects.toThrow(
+    `No such bundle or directory: ${missing}`,
+  );
+});
+
+test("check of a folder whose entrypoint is not packed is refused as run refuses it", async () => {
+  await writeFile(
+    join(sourceDir, "agent.json"),
+    `{"name":"test-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun dist/agent.js","files":["SOUL.md"]}\n`,
+  );
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    "dist/agent.js",
+  );
 });
