@@ -507,11 +507,11 @@ test("webChatOrigin opens the signed-in platform's web app", async () => {
   const seams = { chatResolver: noChatUrl };
   expect(
     await webChatOrigin(
-      { kind: "platform", platformUrl: "https://staging.agency" },
+      { kind: "platform", platformUrl: "https://platform.example" },
       undefined,
       seams,
     ),
-  ).toBe("https://staging.agency");
+  ).toBe("https://platform.example");
   expect(
     new URL(
       await webChatOrigin(
@@ -551,7 +551,7 @@ test("webChatOrigin resolves the platform for a BYO run", async () => {
 
 test("webChatOrigin honors $AEX_PLATFORM_URL for a BYO run", async () => {
   const previous = process.env.AEX_PLATFORM_URL;
-  process.env.AEX_PLATFORM_URL = "https://staging.agency";
+  process.env.AEX_PLATFORM_URL = "https://platform.example";
   try {
     expect(
       await webChatOrigin(
@@ -559,7 +559,7 @@ test("webChatOrigin honors $AEX_PLATFORM_URL for a BYO run", async () => {
         undefined,
         { chatResolver: noChatUrl },
       ),
-    ).toBe("https://staging.agency");
+    ).toBe("https://platform.example");
   } finally {
     if (previous === undefined) delete process.env.AEX_PLATFORM_URL;
     else process.env.AEX_PLATFORM_URL = previous;

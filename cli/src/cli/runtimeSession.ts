@@ -450,8 +450,8 @@ export async function releaseRuntimeSession(
 
 /**
  * Header the backend sets on a launch that failed because a connector needs
- * reconnecting (see controllers/rpc/chat-wire). Matched instead of the message
- * text so the hint survives any rewording of the backend prose.
+ * reconnecting. Matched instead of the message text so the hint survives any
+ * rewording of the backend prose.
  */
 const CONNECTOR_RECONNECT_METADATA_KEY = "silver-connector-reconnect";
 
