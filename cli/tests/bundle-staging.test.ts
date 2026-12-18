@@ -7,9 +7,11 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,6 +30,7 @@ import {
   packDirToBytes,
   stageBundle,
 } from "../src/cli/bundleStaging";
+import { missingEntrypointMessage } from "../src/cli/entrypointFiles";
 import { runPack } from "../src/cli/pack";
 import { offerPortableCopy } from "../src/cli/portableCopy";
 import { overlongSummary } from "./fixtures/overlong-summary";
@@ -45,6 +48,7 @@ beforeEach(async () => {
     `{"name":"stage-agent","version":"0.3.0","manifestVersion":1,"entrypoint":"bun agent.js"}\n`,
   );
   await writeFile(join(sourceDir, "SOUL.md"), "the soul\n");
+  await writeFile(join(sourceDir, "agent.js"), "");
 });
 
 afterEach(async () => {
@@ -177,6 +181,24 @@ test("stageBundle rejects a missing path", async () => {
   );
 });
 
+test("stageBundle keeps the real error when stat fails for a reason other than a missing path", async () => {
+  const loop = join(workDir, "loop");
+  await symlink("loop", loop);
+  const before = new Set(
+    (await readdir(tmpdir())).filter((n) => n.startsWith("aex-run-")),
+  );
+  const err = await stageBundle(loop).then(
+    () => undefined,
+    (e: NodeJS.ErrnoException) => e,
+  );
+  expect(err?.code).toBe("ELOOP");
+  expect(err?.message).not.toContain("No such bundle");
+  const leaked = (await readdir(tmpdir())).filter(
+    (n) => n.startsWith("aex-run-") && !before.has(n),
+  );
+  expect(leaked).toEqual([]);
+});
+
 test("stageBundle rejects a remote URL", async () => {
   await expect(stageBundle("https://example.com/a.axe")).rejects.toThrow(
     /not a URL/,
@@ -267,6 +289,21 @@ test("a local build missing from the files allowlist fails before VM boot unless
   await mkdir(join(sourceDir, "dist"));
   await writeFile(join(sourceDir, "dist/agent.js"), "");
   await packDirToBytes(sourceDir);
+});
+
+test("a folder with no files list and an unbuilt entry script is refused before VM boot", async () => {
+  await writeFile(
+    join(sourceDir, "agent.json"),
+    JSON.stringify({
+      name: "stage-agent",
+      version: "0.3.0",
+      manifestVersion: 1,
+      entrypoint: "bun dist/agent.js",
+    }),
+  );
+  await expect(packDirToBytes(sourceDir)).rejects.toThrow(
+    missingEntrypointMessage("bun dist/agent.js", ["dist/agent.js"]),
+  );
 });
 
 /** Give the existing staging fixture the fields emitted by the old Bun packer. */

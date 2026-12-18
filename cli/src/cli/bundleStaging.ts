@@ -143,7 +143,7 @@ export async function packDirToBytes(
 
   // Check a direct script invocation against the files actually packed.
   // Compound commands can build files or change directories before launch.
-  if (manifest.files && /^(?:bun|node) [\w./-]+$/.test(manifest.entrypoint)) {
+  if (/^(?:bun|node) [\w./-]+$/.test(manifest.entrypoint)) {
     const missing = missingEntrypointFiles(
       manifest,
       entries.map((entry) => entry.path),
@@ -246,7 +246,12 @@ export async function stageBundle(
   const cleanup = () => rm(hostDir, { recursive: true, force: true });
 
   try {
-    const info = await stat(bundleOrDir).catch(() => null);
+    // Only a missing path gets the "No such bundle" sentence; any other failure
+    // (EACCES, ELOOP, ...) keeps its own message so the cause is not hidden.
+    const info = await stat(bundleOrDir).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === "ENOENT" || err.code === "ENOTDIR") return null;
+      throw err;
+    });
     if (!info) {
       throw new Error(noSuchBundleMessage(bundleOrDir));
     }

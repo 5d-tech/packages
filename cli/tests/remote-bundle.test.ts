@@ -43,6 +43,7 @@ beforeAll(async () => {
     `{"name":"remote-agent","version":"1.2.3","manifestVersion":1,"entrypoint":"bun agent.js"}\n`,
   );
   await writeFile(join(source, "SOUL.md"), "a remote soul\n");
+  await writeFile(join(source, "agent.js"), "");
   validBytes = (await packDirToBytes(source)).bytes;
   const validPath = join(root, "valid.axe");
   await writeFile(validPath, validBytes);
