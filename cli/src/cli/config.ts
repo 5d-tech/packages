@@ -117,11 +117,24 @@ async function readConfig(): Promise<CliConfig> {
 /**
  * The config a write starts from. Refuses while the file exists and is not
  * valid JSON: a write would replace what the person may want to fix by hand.
- * A missing file starts empty, as before.
+ * A missing file starts empty, as before; one aex cannot read (permissions,
+ * a directory) refuses too, since replacing it would lose what it holds.
  */
 async function readConfigForWrite(): Promise<CliConfig> {
+  await prepareConfigDir();
   const path = configPath();
-  const text = await readFile(path, "utf8").catch(() => undefined);
+  let text: string | undefined;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error ? String(error.code) : "";
+    if (code !== "ENOENT") {
+      throw new Error(
+        `aex can't read ${path} (${code || String(error)}), so it won't overwrite it. Fix its permissions or remove it, then try again.`,
+      );
+    }
+  }
   if (text !== undefined && parseJsonText(text) === undefined) {
     throw new Error(
       `${path} is not valid JSON, so aex won't overwrite it. Fix or remove the file, then try again.`,

@@ -3,7 +3,14 @@
 // temp $XDG_CONFIG_HOME per test so nothing touches the real config file.
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -105,6 +112,34 @@ describe("CLI config", () => {
     expect(await proc.exited).not.toBe(0);
     expect(err).toContain("is not valid JSON, so aex won't overwrite it");
     expect(await readFile(configPath(), "utf8")).toBe("{ nope");
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "set refuses to overwrite a config.json it cannot read",
+    async () => {
+      await mkdir(join(configDir, "aex"), { recursive: true });
+      await writeFile(configPath(), '{"version":1,"image":"mine"}');
+      await chmod(configPath(), 0o000);
+      try {
+        await expect(setConfigValue("image", "img:1")).rejects.toThrow(
+          `aex can't read ${configPath()} (EACCES), so it won't overwrite it.`,
+        );
+      } finally {
+        await chmod(configPath(), 0o600);
+      }
+      expect(await readFile(configPath(), "utf8")).toBe(
+        '{"version":1,"image":"mine"}',
+      );
+    },
+  );
+
+  test("set refuses a broken config.json copied from the legacy directory", async () => {
+    await mkdir(join(configDir, "silver"), { recursive: true });
+    await writeFile(join(configDir, "silver", "config.json"), "{ legacy");
+    await expect(setConfigValue("image", "img:1")).rejects.toThrow(
+      "is not valid JSON, so aex won't overwrite it",
+    );
+    expect(await readFile(configPath(), "utf8")).toBe("{ legacy");
   });
 
   test("set still saves when config.json is missing", async () => {
