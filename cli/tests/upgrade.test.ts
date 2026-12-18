@@ -86,12 +86,14 @@ describe("on a kit", () => {
 describe("on npm", () => {
   test.each([
     ["unset", undefined],
+    ["blank", "  "],
+    ["a missing folder", "missing"],
     ["a kit folder", "kit"],
   ])("an npm aex with AEX_HOME %s is told how to update with npm", async (_, name) => {
     await kitEntry();
     const previous = process.env.AEX_HOME;
     if (name === undefined) delete process.env.AEX_HOME;
-    else process.env.AEX_HOME = join(dir, name);
+    else process.env.AEX_HOME = name.trim() ? join(dir, name) : name;
     try {
       expect(await runUpgrade({ entry: await npmEntry() })).toEqual({
         status: "no-kit",

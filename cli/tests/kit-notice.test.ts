@@ -166,5 +166,6 @@ describe("on npm", () => {
       "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest\n",
     );
     expect(run.stderr).toBe("");
+    expect(requests).toEqual([]);
   });
 });

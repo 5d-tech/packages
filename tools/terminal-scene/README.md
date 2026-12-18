@@ -152,7 +152,7 @@ keyboard shortcuts with the other renderers. On macOS it presents Chromium’s
 IOSurface and damage rectangle to Pixel. Linux uses Electron’s bitmap and
 damage rectangle. Pixel negotiates the terminal image transport.
 
-The developer kit installs the host runtime during setup and `aex upgrade`.
+The developer kit installs the host runtime during setup.
 For a source checkout, install Electron as described above, then build
 the optional presenter with Bun and Node. The build puts the JavaScript
 bundle and platform-specific native binding alongside Electron. For a built
