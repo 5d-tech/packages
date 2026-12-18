@@ -132,8 +132,10 @@ to chat. The runtime runs on the host and is shared by your agents.
 
 ## Upgrade
 
-Stop local runs and leave them stopped until the upgrade finishes. Sign in
-and run `aex upgrade`, or download the new kit and run its `install.sh`.
+The aex kit is deprecated: run `aex upgrade` to see how to switch to npm.
+
+To install another kit over this one, stop local runs and leave them stopped
+until the upgrade finishes, then download the new kit and run its `install.sh`.
 Keep `AEX_HOME` outside the download. The installer refuses symlinks at
 `AEX_HOME` and `$AEX_HOME/sessions`.
 
@@ -294,6 +296,11 @@ guides and skills come from, so a link in a spec or a README works here too.
 ```sh
 rm -rf ~/.aex ~/.local/bin/aex ~/.claude/skills/build-agent ~/.agents/skills/build-agent
 ```
+
+This is for the kit. If you switched from the kit to npm, do not run it: `~/.aex`
+holds the npm aex's sessions and local memory too. Remove that aex with
+`npm uninstall --global @5d-tech/aex-cli` and keep `~/.aex` unless you want to
+delete your sessions.
 
 Uninstalling leaves previous kit backups and their saved sessions in place.
 The installer prints each backup location during the upgrade.

@@ -26,15 +26,12 @@ from npm, run `npm install --global @5d-tech/aex-cli`. For interactive scenes, r
 `aex skills install` once to link the build-agent skill into
 `~/.claude/skills` and `~/.agents/skills`, so your coding agent can use it.
 
-You can also use the kit or build from source.
-
-- **The aex kit**, for agent authors: one folder (default
-  `~/.aex`) with `aex`, the specs, the guides and the build-agent skill. Its installer needs only Node 22 and npm. See
-  [kit/README.md](../kit/README.md).
-- **A clone of [5d-tech/packages](https://github.com/5d-tech/packages)**, to
-  work on `aex` and the SDKs: run `git submodule update --init` and
-  `bun install` at the repository root, then `cli/scripts/build.sh`, which
-  builds `cli/dist/aex.mjs` and links it to `~/.local/bin/aex`.
+To work on `aex` and the SDKs, build from a clone of
+[5d-tech/packages](https://github.com/5d-tech/packages): run
+`git submodule update --init` and `bun install` at the repository root, then
+`cli/scripts/build.sh`, which builds `cli/dist/aex.mjs` and links it to
+`~/.local/bin/aex`. The aex kit is deprecated: see
+[Moving from the kit to npm](#moving-from-the-kit-to-npm).
 
 The built CLI runs under Node 22 or later. Bun is the development toolchain.
 To run a command from source without a build, use `bun run index.ts <command>`
@@ -47,7 +44,7 @@ Run `aex --help` or `aex <command> --help` for the options of your build.
 | Command | What it does |
 |---|---|
 | `aex init <name>` | Creates the source directory of a small chat agent with its own entrypoint. |
-| `aex upgrade` | Installs the platform's current aex kit when it differs from the installed one. |
+| `aex upgrade` | Says how to update aex: the npm command, or on the deprecated kit, how to switch to npm. |
 | `aex sdk update [dir]` | Points an agent's SDK dependencies at the versions this aex pins. |
 | `aex scenes install` | Installs Chromium for scenes. Add `--dry-run` to preview the download. |
 | `aex skills install` | Links the build-agent skill into `~/.claude/skills` and `~/.agents/skills`. Replaces an old link, skips a real folder. Add `--dry-run` to preview, and `--json` with it for a report. |
@@ -133,36 +130,15 @@ versions this aex pins. Where you create the agent determines how it builds.
 
 ### `aex upgrade`
 
-`aex upgrade` updates the aex kit. Only an aex that runs from a kit's own
-`aex/aex.mjs` is a kit; `AEX_HOME` does not make it one. An aex installed with
-npm has no kit, so it prints how to update with npm and exits 0, without
-calling the platform:
+`aex upgrade` makes no request and changes nothing. An aex installed with npm
+prints how to update it and exits 0:
 
 ```
 npm install --global @5d-tech/aex-cli@latest
 ```
 
-With a kit, it asks the platform (`--platform`, else the configured one) for
-the current kit version with your `aex login` token. When it is the installed
-version, it says so and stops. Otherwise it downloads the kit zip, unzips it
-with the system `unzip`, and runs the incoming kit's `install.sh`.
-On supported Macs and Linux hosts the installer provisions the Pixel scene
-runtime before switching kits. It reuses the cached Electron download when
-its checksum matches the new kit's pin.
-
-Stop local runs before upgrading. The installer copies `$AEX_HOME/sessions`
-into the new kit and prints the path to the previous kit. Keep that backup
-until you've resumed the sessions you need. See [Upgrade](../kit/README.md#upgrade)
-for recovery steps. Then run `aex sdk update` and `npm install` in each
-agent.
-
-You don't have to remember to run it. After any other command, aex prints one
-line on stderr when the platform offers a kit other than the installed one.
-It asks the platform at most once an hour, with no login needed, and keeps
-the answer in `$XDG_CACHE_HOME/aex/update-check.json` (default `~/.cache/aex`).
-It prints nothing when stderr is not a terminal, when `CI` is set, after
-`aex upgrade`, `aex login` or `aex logout`, or when `AEX_NO_UPDATE_CHECK=1`
-is set. `aex --version` prints the installed kit's version after the CLI's.
+An aex that runs from a kit prints how to switch to npm; see
+[Moving from the kit to npm](#moving-from-the-kit-to-npm).
 
 ### `aex docs`
 
@@ -721,6 +697,48 @@ started. Build the agent before you publish it.
 | `--to <handle>` | Publish into a team namespace (a handle from `aex whoami`). The default is your personal namespace. |
 | `--note <text>` | A release note for this version (plain text, up to 2000 characters). The index stores it with the version and may show it, for example on a public agent's release post. |
 | `--platform <url>` | Index to publish to. |
+
+## Moving from the kit to npm
+
+The aex kit is deprecated. If `aex` runs from a kit, every command prints
+`the aex kit is deprecated — run aex upgrade to see how to switch to npm` on
+stderr (`aex upgrade` and `aex completion` don't). `aex upgrade` on a kit
+prints these steps and downloads nothing:
+
+```
+the aex kit is deprecated. to switch to npm, run:
+
+  rm ~/.local/bin/aex
+  npm install --global @5d-tech/aex-cli
+
+then open a new terminal and run:
+
+  aex skills install
+
+your login, settings and sessions carry over.
+keep ~/.aex: aex keeps your sessions and local memory there.
+```
+
+The `rm` line names the link you start aex from, usually `~/.local/bin/aex`,
+the one the kit installer made. A path with a space or other special
+character is quoted, with `~/` left outside the quotes so the shell still
+expands it (`rm ~/'my bin/aex'`). If you start the kit through a wrapper
+script, or run its `aex.mjs` directly, there is no link to name, so that line
+says to first remove the aex command you start the kit with. Watch for these:
+
+- Remove the link first. If npm's global folder is `~/.local`,
+  `npm install --global` fails with `EEXIST` while the link is there.
+- Open a new terminal afterwards, because bash remembers the old path.
+- `aex skills install` points `~/.claude/skills/build-agent` and
+  `~/.agents/skills/build-agent` at the npm copy of the skill; without it,
+  coding agents keep the kit's old copy.
+- Your login and settings (`~/.config/aex`) carry over.
+- Keep `~/.aex`: the npm aex keeps its sessions, local memory and runtime state
+  there too. If `AEX_HOME` names a custom folder, keep that folder instead. A
+  leftover `~/.aex/aex` does no harm once the link is gone.
+- If `npm install --global` fails with `EACCES`, your npm prefix needs admin
+  rights; see npm's guide to fixing permissions.
+- If `aex` is then not found, add `$(npm prefix -g)/bin` to your `PATH`.
 
 ## Development
 

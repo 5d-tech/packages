@@ -34,6 +34,7 @@ import { formatDoctorReport, runDoctor } from "./src/cli/doctor";
 import { formatInitOutput, runInit } from "./src/cli/init";
 import { runInspect } from "./src/cli/inspect";
 import { aexVersionText } from "./src/cli/kit";
+import { kitDeprecationNotice } from "./src/cli/kitNotice";
 import { runPack } from "./src/cli/pack";
 import { formatPackReport } from "./src/cli/pack-report";
 import { inviteLines, runPublish } from "./src/cli/publish";
@@ -56,7 +57,6 @@ import {
   removeSavedSession,
 } from "./src/cli/sessionsCommand";
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
-import { kitUpdateNotice, wantsUpdateNotice } from "./src/cli/updateCheck";
 import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
@@ -104,29 +104,6 @@ program
 program.hook("preAction", async (_program, command) => {
   if (["run", "chat", "doctor"].includes(command.name()))
     await selectKitSceneRuntime();
-});
-
-// The update notice: a command starts the check (at most one request an
-// hour, see src/cli/updateCheck.ts) and prints its line on stderr once the
-// command is done. A command that exits on its own prints nothing.
-let updateNotice: Promise<string | undefined> | undefined;
-program.hook("preAction", (_program, actionCommand) => {
-  if (
-    !wantsUpdateNotice(
-      actionCommand.name(),
-      process.env,
-      Boolean(process.stderr.isTTY),
-    )
-  ) {
-    return;
-  }
-  updateNotice = resolvePlatformUrl()
-    .then((platformUrl) => kitUpdateNotice({ platformUrl }))
-    .catch(() => undefined);
-});
-program.hook("postAction", async () => {
-  const notice = await updateNotice;
-  if (notice) console.error(`\n${notice}`);
 });
 
 /** Select the terminal scene renderer without affecting plain chat. */
@@ -622,22 +599,14 @@ sdk
 program
   .command("upgrade")
   .description(
-    "Download and install the platform's current aex kit when it differs from the installed one",
+    "Say how to update aex: npm users get the npm command, and the deprecated aex kit prints how to switch to npm",
   )
-  .option(
-    "--platform <url>",
-    "Platform origin (default: $AEX_PLATFORM_URL, then the config, then production)",
-  )
-  .action(async (opts: { platform?: string }) => {
+  .action(async () => {
     try {
-      const result = await runUpgrade({
-        platformUrl: await resolvePlatformUrl(opts.platform),
-      });
-      if (result.status === "no-kit") console.log(NPM_UPDATE_MESSAGE);
-      else if (result.status === "up-to-date")
-        console.log(`the aex kit is up to date (${result.version})`);
-      else
-        console.log("run `aex sdk update` in each agent to take the new SDK");
+      const result = await runUpgrade();
+      console.log(
+        result.status === "kit" ? result.message : NPM_UPDATE_MESSAGE,
+      );
     } catch (err) {
       console.error(formatCliError("upgrade", cliErrorMessage(err)));
       process.exit(1);
@@ -1246,5 +1215,11 @@ program
       process.exit(1);
     }
   });
+
+// The kit deprecation line (src/cli/kitNotice.ts): once, before parsing, so
+// `--help`, `--version`, parse errors and commands that exit on their own all
+// print it. It makes no request.
+const kitNotice = await kitDeprecationNotice(process.argv.slice(2));
+if (kitNotice) console.error(kitNotice);
 
 program.parseAsync(process.argv);
