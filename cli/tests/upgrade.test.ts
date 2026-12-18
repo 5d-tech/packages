@@ -105,9 +105,10 @@ describe("on a kit", () => {
     "/home/ada/~x/aex",
     "/opt/o'k $x/aex",
   ])("the rm word for %j names that path in sh", (link) => {
-    const line = kitSwitchMessage(link, { home: "/home/ada" }).split(
-      "\n  npm install",
-    )[0];
+    const line =
+      kitSwitchMessage(link, { home: "/home/ada" }).split(
+        "\n  npm install",
+      )[0] ?? "";
     const word = line.slice(line.indexOf("  rm ") + "  rm ".length);
     const shell = Bun.spawnSync(["sh", "-c", `printf %s ${word}`], {
       env: { HOME: "/home/ada", PATH: process.env.PATH ?? "" },
