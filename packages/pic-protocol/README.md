@@ -305,6 +305,16 @@ retry automatically. Missing or invalid settlement receipts and network failures
 after signing produce an indeterminate outcome; do not blindly repurchase.
 The initial service catalog is empty: purchases require an explicit HTTPS URL.
 
+## Ollama
+
+The built-in `ollama` adapter defaults to `http://127.0.0.1:11434`. Its optional
+`baseUrl` accepts the server root or a URL ending in `/v1`. It sends no credentials.
+It lists installed tags with `GET /api/tags` and checks
+[model details](https://docs.ollama.com/api-reference/show-model-details)
+with `POST /api/show`. Models with `completion` appear as LLMs. Ollama's `tools`
+and `vision` map to PIC's `tool_use` and `vision`. Chat requests stream through
+`/v1/chat/completions`.
+
 ## Model maintenance
 
 `maintenanceModel()` and `compactionService()` from `@pic-protocol/core/maintenance`

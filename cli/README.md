@@ -784,6 +784,21 @@ uses it. Resuming a conversation under another PIC or changing its provider
 bindings requires fresh permissions. Profiles can share a memory directory.
 Choose separate memory accounts and directories to keep their data separate.
 
+To use a model installed on your computer, start Ollama and pick a model ID
+from `ollama list`. The `ollama` adapter connects to `http://127.0.0.1:11434`
+on the host. It needs no API key. Pass `--base-url` to use another server.
+
+```sh
+aex providers add ollama --name ollama
+aex providers use ollama --for models --profile local --model qwen3.5:4b
+aex run ./my-agent --pic local
+```
+
+Use the Ollama adapter for agents that need tools or vision. It checks each
+model with `/api/show` before launch. If you already have a generic
+OpenAI-compatible account called `ollama`, choose a new account name in both
+commands.
+
 You can keep several accounts and services configured at once.
 
 ```sh
