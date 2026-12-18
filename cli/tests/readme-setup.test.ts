@@ -13,11 +13,13 @@ import { SETUP_STEPS } from "../../vendor/protocols/docs/lib/setup";
 const readme = join(import.meta.dir, "../README.md");
 
 /** The commands in the first code block under the "Install" heading. */
-function installCommands(text: string): string[] {
+function installCommands(input: string): string[] {
+  const text = input.replace(/\r\n?/g, "\n");
   const section = text.split(/^## Install$/m)[1]?.split(/^## /m)[0] ?? "";
-  // The block ends at a line of three or more backticks and nothing else but
-  // trailing spaces or tabs (CommonMark), not at "```oops".
-  const block = /^```sh[ \t]*\n([\s\S]*?)^`{3,}[ \t]*$/m.exec(section)?.[1];
+  // The block ends at a line of at least as many backticks as the opening
+  // fence and nothing else but trailing spaces or tabs (CommonMark), not at
+  // "```oops".
+  const block = /^(`{3,})sh[ \t]*\n([\s\S]*?)^\1`*[ \t]*$/m.exec(section)?.[2];
   if (block === undefined) {
     throw new Error("cli/README.md has no ```sh block under ## Install");
   }
@@ -32,6 +34,18 @@ test("a line that only starts with backticks does not close the block", () => {
   const commands = installCommands(text);
   expect(commands).toContain("extra command");
   expect(commands).not.toEqual([...SETUP_STEPS]);
+});
+
+test("a CRLF block parses to the same commands", () => {
+  const text = `## Install\n\n\`\`\`sh\n${SETUP_STEPS.join("\n")}\n\`\`\`\n`;
+  expect(installCommands(text.replace(/\n/g, "\r\n"))).toEqual([
+    ...SETUP_STEPS,
+  ]);
+});
+
+test("a four-backtick block is not closed by a three-backtick line", () => {
+  const text = `## Install\n\n\`\`\`\`sh\n${SETUP_STEPS.join("\n")}\n\`\`\`\nextra command\n\`\`\`\`\n`;
+  expect(installCommands(text)).toContain("extra command");
 });
 
 test("the README Install commands are the shared SETUP_STEPS, in order", async () => {
