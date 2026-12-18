@@ -20,7 +20,7 @@ This README is the practical guide. The documents around it:
 | `portal/specs/main.tsp` | Schema source of truth (TypeSpec; see `portal/specs/README.md`) |
 | [`portal/specs/HTML_SNIPPETS.md`](https://github.com/5d-tech/protocols/blob/main/portal/specs/HTML_SNIPPETS.md) | Guide to HTML cards (non-normative; the rules are in `Portal.md`) |
 | [Repository examples](https://github.com/5d-tech/agents/tree/main) | Runnable agents and clients including [prototype](https://github.com/5d-tech/agents/tree/main/prototype), [Codex](https://github.com/5d-tech/agents/tree/main/codex), and [resume](https://github.com/5d-tech/agents/tree/main/resume) |
-| [`AGENTS.md`](AGENTS.md) | Package conventions, for coding agents |
+| [`AGENTS.md`](https://github.com/5d-tech/packages/blob/main/packages/portal-protocol/AGENTS.md) | Package conventions, for coding agents |
 
 ## The model in five ideas
 

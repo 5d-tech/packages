@@ -2,33 +2,25 @@
 
 TypeScript helpers for an agent that runs its own entrypoint (every axe agent
 does) on the TypeScript Portal SDK
-([`@portal-protocol/core`](../portal-protocol)). The kit gives such an
+([`@portal-protocol/core`](https://github.com/5d-tech/packages/tree/main/packages/portal-protocol)). The kit gives such an
 agent what a host does not: model access through the model
 broker ([ModelBroker.md](https://github.com/5d-tech/protocols/blob/main/axe/specs/ModelBroker.md)), a client for the
 runtime tools ([RuntimeMCP.md](https://github.com/5d-tech/protocols/blob/main/axe/specs/RuntimeMCP.md)), the per-turn
 tool loop, and small Portal helpers. You bundle the kit into the agent's
 single-file build. The npm package is `@5d-tech/agent-core`.
 
-The modules are listed in [AGENTS.md](AGENTS.md).
+The modules are listed in [AGENTS.md](https://github.com/5d-tech/packages/blob/main/packages/agent-core/AGENTS.md).
 
 ## Add it as a dependency
 
-Nothing is published to npm yet. Clone this repository. A package inside
-this repository's Bun workspace can depend on it directly:
-
-```json
-{
-  "dependencies": {
-    "@5d-tech/agent-core": "workspace:*"
-  }
-}
-```
-
-Install it from npm with the Portal SDK beside it:
+Install it from npm, with the Portal SDK beside it:
 
 ```sh
-bun add @5d-tech/agent-core @portal-protocol/core @axe-protocol/core
+npm install @5d-tech/agent-core @portal-protocol/core @axe-protocol/core
 ```
+
+In this repository's Bun workspace, a package can depend on it directly with
+`"@5d-tech/agent-core": "workspace:*"`.
 
 ## Usage
 
@@ -125,7 +117,7 @@ followPublishSpool({ file: spoolPath, server });
 
 `@5d-tech/agent-core/pi` connects a Pi agent (`@earendil-works/pi-coding-agent`)
 to the runtime. Serve the agent with
-[`@portal-protocol/core/pi`](../portal-protocol/src/pi):
+[`@portal-protocol/core/pi`](https://github.com/5d-tech/packages/tree/main/packages/portal-protocol/src/pi):
 
 ```ts
 import {
