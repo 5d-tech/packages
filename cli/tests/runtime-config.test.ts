@@ -1,6 +1,13 @@
 // Provider wizard and profile tests use isolated XDG homes and scripted input only.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -466,3 +473,39 @@ test("Ollama setup uses loopback by default and asks for no secret", async () =>
   ).toBeUndefined();
   expect(await (await runtimeCredentials()).list()).toEqual([]);
 });
+
+for (const command of [["pic", "list"], ["run"]]) {
+  test(`aex ${command.join(" ")} on a broken runtime.json names the file`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "aex-broken-runtime-"));
+    const xdg = join(root, "config");
+    try {
+      await mkdir(join(xdg, "aex"), { recursive: true });
+      await mkdir(join(root, "agent"));
+      await writeFile(join(xdg, "aex", "runtime.json"), "SECRET{");
+      const args =
+        command[0] === "run" ? [...command, join(root, "agent")] : command;
+      const proc = Bun.spawn(
+        ["bun", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          env: {
+            ...process.env,
+            HOME: root,
+            XDG_CONFIG_HOME: xdg,
+            XDG_CACHE_HOME: join(root, "cache"),
+          },
+        },
+      );
+      const err = await new Response(proc.stderr).text();
+      expect(await proc.exited).not.toBe(0);
+      expect(err).toContain(
+        `${join(xdg, "aex", "runtime.json")} is not valid JSON. Fix the file`,
+      );
+      expect(err).not.toContain("SECRET");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}

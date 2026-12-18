@@ -22,6 +22,7 @@ import {
   parsePastedCode,
   runLogin,
   startLoopbackReceiver,
+  WAITLIST_HINT,
 } from "../src/cli/auth";
 import {
   CLI_CLIENT_ID,
@@ -332,6 +333,36 @@ describe("runLogin", () => {
     expect(stored?.kind).toBe("oauth2");
     expect(stored?.refreshToken).toBe("refresh-1");
     expect(platformState.whoAmIBearer).toBe(`Bearer ${stored?.accessToken}`);
+  });
+
+  test("both sign-in paths say what to do after a waitlist", async () => {
+    await runLogin(
+      { platformUrl: mockPlatform },
+      {
+        openUrl: (url) => {
+          const { state, redirectUri } = approve(url);
+          void fetch(`${redirectUri}?code=issued-code&state=${state}`);
+        },
+      },
+    );
+    expect(logs).toContain(`${WAITLIST_HINT}\n`);
+    expect(WAITLIST_HINT).toContain("waitlist");
+    expect(WAITLIST_HINT).toContain("`aex login`");
+    const loopbackWaiting = logs.indexOf("waiting for the browser…");
+    expect(logs[loopbackWaiting + 1]).toBe(`${WAITLIST_HINT}\n`);
+
+    logs.length = 0;
+    await runLogin(
+      { platformUrl: mockPlatform, noBrowser: true },
+      {
+        prompt: async () => {
+          const printed = logs.join("\n").match(/https?:\/\/\S+authorize\S+/);
+          const { state } = approve(printed?.[0] ?? "");
+          return `issued-code.${state}`;
+        },
+      },
+    );
+    expect(logs).toContain(`${WAITLIST_HINT}\n`);
   });
 
   test("--no-browser: the pasted code is redeemed with the code page as redirect", async () => {

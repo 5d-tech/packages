@@ -70,8 +70,9 @@ export async function installSkills(
 
 /** One line per destination, for the terminal. */
 export function formatSkillsReport(report: SkillsReport): string {
+  const from = report.kind === "kit" ? "the kit" : "the npm package";
   return [
-    `build-agent skill from the ${report.kind} (${report.source})`,
+    `build-agent skill from ${from} (${report.source})`,
     ...report.links.map((l) => `  ${l.action}: ${l.note ?? l.path}`),
   ].join("\n");
 }

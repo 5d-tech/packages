@@ -28,7 +28,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { runtimeConfigurationStore } from "@pic-protocol/core/configuration";
-import { parseJsonObjectText } from "@portal-protocol/core/v1";
+import { parseJsonObjectText, parseJsonText } from "@portal-protocol/core/v1";
 import { aexConfigDir, prepareConfigDir } from "./configHome";
 import { credentialOrigin } from "./credentials";
 import { jsonNumber, jsonString } from "./json";
@@ -83,13 +83,24 @@ export function configPath(key?: ConfigKey): string {
   return join(aexConfigDir(), key === "pic" ? "runtime.json" : "config.json");
 }
 
+const warnedConfigPaths = new Set<string>();
+
+/** One stderr line per file per process: the config exists but is not JSON. */
+function warnConfigIgnored(path: string): void {
+  if (warnedConfigPaths.has(path)) return;
+  warnedConfigPaths.add(path);
+  console.error(`warning: ignoring ${path}: it is not valid JSON`);
+}
+
 /** Reads the config file, or an empty config when absent/unreadable/not a
  * shape this CLI understands. */
 async function readConfig(): Promise<CliConfig> {
   const empty: CliConfig = { version: 1 };
   try {
     await prepareConfigDir();
-    const raw = parseJsonObjectText(await readFile(configPath(), "utf8"));
+    const text = await readFile(configPath(), "utf8");
+    if (parseJsonText(text) === undefined) warnConfigIgnored(configPath());
+    const raw = parseJsonObjectText(text);
     if (jsonNumber(raw?.version) !== 1) return empty;
     return {
       version: 1,
@@ -101,6 +112,35 @@ async function readConfig(): Promise<CliConfig> {
   } catch {
     return empty;
   }
+}
+
+/**
+ * The config a write starts from. Refuses while the file exists and is not
+ * valid JSON: a write would replace what the person may want to fix by hand.
+ * A missing file starts empty, as before; one aex cannot read (permissions,
+ * a directory) refuses too, since replacing it would lose what it holds.
+ */
+async function readConfigForWrite(): Promise<CliConfig> {
+  await prepareConfigDir();
+  const path = configPath();
+  let text: string | undefined;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error ? String(error.code) : "";
+    if (code !== "ENOENT") {
+      throw new Error(
+        `aex can't read ${path} (${code || String(error)}), so it won't overwrite it. Fix its permissions or remove it, then try again.`,
+      );
+    }
+  }
+  if (text !== undefined && parseJsonText(text) === undefined) {
+    throw new Error(
+      `${path} is not valid JSON, so aex won't overwrite it. Fix or remove the file, then try again.`,
+    );
+  }
+  return readConfig();
 }
 
 /** Writes the config file, creating the directory (0700, shared with the
@@ -180,7 +220,7 @@ export async function setConfigValue(
 ): Promise<{ value: string; previous: string | null }> {
   if (key === "pic") return setPicProfile(value);
   const normalized = normalizeConfigValue(key, value);
-  const config = await readConfig();
+  const config = await readConfigForWrite();
   const previous = config[key] ?? null;
   config[key] = normalized;
   await writeConfig(config);
@@ -209,7 +249,7 @@ function normalizeConfigValue(key: ConfigKey, value: string): string {
 /** Removes a value and returns the one it held, or null when it was unset. */
 export async function unsetConfigValue(key: ConfigKey): Promise<string | null> {
   if (key === "pic") return (await setPicProfile(AGENCY_PIC)).previous;
-  const config = await readConfig();
+  const config = await readConfigForWrite();
   const previous = config[key] ?? null;
   if (previous !== null) {
     delete config[key];

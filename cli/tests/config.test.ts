@@ -2,8 +2,15 @@
 // flag > $AEX_PLATFORM_URL > configured default > built-in fallback. Uses a
 // temp $XDG_CONFIG_HOME per test so nothing touches the real config file.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -50,6 +57,110 @@ describe("CLI config", () => {
     if (originalImageEnv === undefined) delete process.env.AEX_IMAGE;
     else process.env.AEX_IMAGE = originalImageEnv;
     await rm(configDir, { recursive: true, force: true });
+  });
+
+  test("a config.json that is not JSON is ignored with one warning per process", async () => {
+    await mkdir(join(configDir, "aex"), { recursive: true });
+    await writeFile(configPath(), "{ not json");
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getConfiguredPlatform()).toBeNull();
+      expect(await getConfigValue("chat")).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toBe(
+        `warning: ignoring ${configPath()}: it is not valid JSON`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("set and unset refuse to overwrite a config.json that is not JSON", async () => {
+    await mkdir(join(configDir, "aex"), { recursive: true });
+    const broken = "{ not json, but mine";
+    await writeFile(configPath(), broken);
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const message = `${configPath()} is not valid JSON, so aex won't overwrite it. Fix or remove the file, then try again.`;
+      await expect(setConfigValue("image", "img:1")).rejects.toThrow(message);
+      await expect(unsetConfigValue("image")).rejects.toThrow(message);
+      expect(await readFile(configPath(), "utf8")).toBe(broken);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("the config command exits non-zero and leaves a broken config.json alone", async () => {
+    await mkdir(join(configDir, "aex"), { recursive: true });
+    await writeFile(configPath(), "{ nope");
+    const proc = Bun.spawn(
+      [
+        "bun",
+        join(import.meta.dir, "..", "index.ts"),
+        "config",
+        "set",
+        "image",
+        "img:1",
+      ],
+      {
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, XDG_CONFIG_HOME: configDir },
+      },
+    );
+    const err = await new Response(proc.stderr).text();
+    expect(await proc.exited).not.toBe(0);
+    expect(err).toContain("is not valid JSON, so aex won't overwrite it");
+    expect(await readFile(configPath(), "utf8")).toBe("{ nope");
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "set refuses to overwrite a config.json it cannot read",
+    async () => {
+      await mkdir(join(configDir, "aex"), { recursive: true });
+      await writeFile(configPath(), '{"version":1,"image":"mine"}');
+      await chmod(configPath(), 0o000);
+      try {
+        await expect(setConfigValue("image", "img:1")).rejects.toThrow(
+          `aex can't read ${configPath()} (EACCES), so it won't overwrite it.`,
+        );
+      } finally {
+        await chmod(configPath(), 0o600);
+      }
+      expect(await readFile(configPath(), "utf8")).toBe(
+        '{"version":1,"image":"mine"}',
+      );
+    },
+  );
+
+  test("set refuses a broken config.json copied from the legacy directory", async () => {
+    await mkdir(join(configDir, "silver"), { recursive: true });
+    await writeFile(join(configDir, "silver", "config.json"), "{ legacy");
+    await expect(setConfigValue("image", "img:1")).rejects.toThrow(
+      "is not valid JSON, so aex won't overwrite it",
+    );
+    expect(await readFile(configPath(), "utf8")).toBe("{ legacy");
+  });
+
+  test("set still saves when config.json is missing", async () => {
+    expect(await setConfigValue("image", "img:1")).toEqual({
+      value: "img:1",
+      previous: null,
+    });
+    expect(await getConfigValue("image")).toBe("img:1");
+  });
+
+  test("a missing config.json, or valid JSON of another shape, stays silent", async () => {
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await getConfiguredPlatform()).toBeNull();
+      await mkdir(join(configDir, "aex"), { recursive: true });
+      await writeFile(configPath(), '{"version": 2}');
+      expect(await getConfiguredPlatform()).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("set normalizes to the origin and reports the previous value", async () => {
