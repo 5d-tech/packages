@@ -1,4 +1,4 @@
-// A `fetch` stand-in for tests (a copy of silver's @silver/testkit/fetch).
+// A `fetch` stand-in for tests.
 //
 // Tests that replace `globalThis.fetch`, or that inject a `fetchImpl` dependency,
 // need a value whose type is `typeof fetch`. A plain function is NOT enough:
