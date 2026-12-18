@@ -377,7 +377,7 @@ export interface SceneCallContext extends SceneOutput {
 
 /**
  * Scene input that code handles at once (a proof of concept that departs
- * from Portal.md: see plans/2026-11-03-scenes-poc.md). During a turn it
+ * from Portal.md). During a turn it
  * runs outside any turn; when the session is idle it is a short turn of its
  * own, so that a host that waits for each input's `turnEnd` sees one.
  */
@@ -521,7 +521,7 @@ export interface AgentServerOptions {
    * Scene input handled by code, accepted even while a turn runs: then it
    * runs outside any turn; when idle, as a short turn of its own. Other
    * scene input that arrives during a turn waits for it, in order. Both depart from Portal.md ("Scene commands" refuses
-   * `custom` during a turn); see plans/2026-11-03-scenes-poc.md.
+   * `custom` during a turn).
    */
   sceneCalls?: SceneCalls;
   /**

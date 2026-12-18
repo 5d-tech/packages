@@ -180,7 +180,7 @@ code handles at once, even mid-turn (`defineCall` with TypeBox schemas,
 checked on both sides); input for the model (`asks`); keyed slots; notes the
 model reads before its next input; background jobs; cues; and patches. It
 departs from Portal.md on purpose: see
-[the plan](https://github.com/5d-tech/protocols/blob/main/plans/2026-11-03-scenes-poc.md). The scene gets the
+[Scenes](https://github.com/5d-tech/protocols/blob/main/docs/content/pages/concepts/scenes.mdx). The scene gets the
 client as `window.kit`, or imports it from `@5d-tech/agent-core/scene` (React
 hooks: `@5d-tech/agent-core/scene/react`). `sceneKitTypes()` writes the
 scene's types from the contract. After a change under `src/scene/`, run

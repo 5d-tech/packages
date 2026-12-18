@@ -740,5 +740,4 @@ upload whose record the store still keeps.
 Logs written before the wrapped `echoCommand` form recorded an accepted command
 as a flat event (`{ type: "prompt", ... }` as the payload). `parseAgentEvent`
 wraps such an event once, keeping its envelope and unknown fields, so old logs
-still hydrate. It never produces the flat form. See
-`portal/specs/CHANGELOG.md`.
+still hydrate. It never produces the flat form.

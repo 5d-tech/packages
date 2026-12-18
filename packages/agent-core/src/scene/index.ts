@@ -1,4 +1,4 @@
-// The scene's side of a scene kit (plans/2026-11-03-scenes-poc.md), for a
+// The scene's side of a scene kit, for a
 // bundled scene that imports it. A scene that is one HTML document gets the
 // same kit from `sceneApp` as `window.kit`.
 

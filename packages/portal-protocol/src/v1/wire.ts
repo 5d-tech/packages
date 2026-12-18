@@ -1476,7 +1476,7 @@ export function parseAuthorizationRequest(
  * Wraps a legacy flat command echo (`{ type: "prompt", ... }` as the event
  * payload) in `echoCommand`, keeping the envelope and every unknown field. A
  * compatibility helper for logs written before the wrapped echo, not part of
- * the protocol (portal/specs/CHANGELOG.md, "The wrapped command echo").
+ * the protocol.
  * `parseAgentEvent` applies it to every event it reads, with its `options`,
  * so a stored echo is checked against the stored limits.
  */
