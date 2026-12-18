@@ -31,7 +31,8 @@ import {
   serializeLockfile,
   unpackBundle,
 } from "@axe-protocol/core";
-import { runCheck } from "../src/cli/check";
+import { checkSummaryLines, runCheck } from "../src/cli/check";
+import { missingEntrypointMessage } from "../src/cli/entrypointFiles";
 import { runInspect } from "../src/cli/inspect";
 import { runPack } from "../src/cli/pack";
 import { overlongSummary } from "./fixtures/overlong-summary";
@@ -409,4 +410,105 @@ test("check accepts an already-published bundle whose summary is over the cap", 
   await writeFile(path, await overlongSummary());
   const checked = await runCheck({ bundlePath: path });
   expect(checked.bundleName).toBe("fixture-agent");
+});
+
+test("check of a built folder passes and writes no .axe", async () => {
+  await writeFile(join(sourceDir, "agent.js"), "// built\n");
+  const before = await readdir(workDir);
+  const sourceBefore = await readdir(sourceDir);
+  const checked = await runCheck({ bundlePath: sourceDir });
+  expect(checked).toMatchObject({
+    bundleName: "test-agent",
+    bundleVersion: "0.1.0",
+    fileCount: 5,
+    folder: true,
+  });
+  expect(await readdir(workDir)).toEqual(before);
+  expect(await readdir(sourceDir)).toEqual(sourceBefore);
+});
+
+test("check of a packed file does not report a folder", async () => {
+  const out = join(workDir, "agent.axe");
+  await runPack({ sourceDir, outputPath: out });
+  expect((await runCheck({ bundlePath: out })).folder).toBeUndefined();
+});
+
+test("check summary on a folder names what it checks, not the checksum note", async () => {
+  await writeFile(join(sourceDir, "agent.js"), "// built\n");
+  const lines = checkSummaryLines(await runCheck({ bundlePath: sourceDir }));
+  expect(lines).toEqual([
+    "✓ integrity check passed: test-agent@0.1.0",
+    "  files: 5",
+    "  note: on a folder this checks structure, the manifest and the size caps",
+  ]);
+});
+
+test("check summary on a packed file keeps the checksum note", async () => {
+  const out = join(workDir, "agent.axe");
+  await runPack({ sourceDir, outputPath: out });
+  const lines = checkSummaryLines(await runCheck({ bundlePath: out }));
+  expect(lines).toEqual([
+    "✓ integrity check passed: test-agent@0.1.0",
+    "  files: 4",
+    "  note: checks checksums against the lockfile; not tamper-proof (bundles are unsigned)",
+  ]);
+});
+
+test("check of a folder without agent.json gives run's error", async () => {
+  await rm(join(sourceDir, "agent.json"));
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    `Missing agent.json in ${sourceDir}`,
+  );
+});
+
+test("check of a missing path gives run's sentence", async () => {
+  const missing = join(workDir, "nope.axe");
+  await expect(runCheck({ bundlePath: missing })).rejects.toThrow(
+    `No such bundle or directory: ${missing}`,
+  );
+});
+
+test("check keeps the real error when stat fails for a reason other than a missing path", async () => {
+  // A symlink that points at itself makes stat fail with ELOOP on every OS,
+  // without needing root-only permission tricks.
+  const loop = join(workDir, "loop");
+  await symlink(loop, loop);
+  const err = await runCheck({ bundlePath: loop }).then(
+    () => undefined,
+    (e) => e,
+  );
+  expect(err).toMatchObject({ code: "ELOOP" });
+  expect(err.message).not.toContain("No such bundle");
+});
+
+test("check of a path under a regular file is still a missing path", async () => {
+  const under = join(sourceDir, "SOUL.md", "x");
+  await expect(runCheck({ bundlePath: under })).rejects.toThrow(
+    `No such bundle or directory: ${under}`,
+  );
+});
+
+test("check of a folder whose entrypoint is not packed is refused as run refuses it", async () => {
+  await writeFile(
+    join(sourceDir, "agent.json"),
+    `{"name":"test-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun dist/agent.js","files":["SOUL.md"]}\n`,
+  );
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    "dist/agent.js",
+  );
+});
+
+test("check of an unbuilt folder with no files list is refused as publish refuses it", async () => {
+  // The default fixture has no `files` and no agent.js: nothing built it.
+  await expect(runCheck({ bundlePath: sourceDir })).rejects.toThrow(
+    missingEntrypointMessage("bun agent.js", ["agent.js"]),
+  );
+});
+
+test("check of a folder with a setup command may build the entrypoint later", async () => {
+  await writeFile(
+    join(sourceDir, "agent.json"),
+    `{"name":"test-agent","version":"0.1.0","manifestVersion":1,"entrypoint":"bun agent.js","setup":"bun run build"}\n`,
+  );
+  expect((await runCheck({ bundlePath: sourceDir })).folder).toBe(true);
 });

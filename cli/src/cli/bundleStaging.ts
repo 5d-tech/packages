@@ -106,6 +106,11 @@ export function assertSafeBundleFileName(fileName: string): string {
   return fileName;
 }
 
+/** The error text for a bundle argument that is neither a file nor a folder. */
+export function noSuchBundleMessage(path: string): string {
+  return `No such bundle or directory: ${path}`;
+}
+
 /**
  * Pack an agent source directory into unsigned `.axe` bytes in memory. Mirrors
  * the unsigned path of {@link runPack} (src/cli/pack.ts) but returns
@@ -240,7 +245,7 @@ export async function stageBundle(
   try {
     const info = await stat(bundleOrDir).catch(() => null);
     if (!info) {
-      throw new Error(`No such bundle or directory: ${bundleOrDir}`);
+      throw new Error(noSuchBundleMessage(bundleOrDir));
     }
 
     let fileName: string;
