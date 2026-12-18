@@ -107,11 +107,11 @@ test("configuration compare-and-set prevents lost updates", async () => {
 test("a runtime.json that is not JSON names the file and how to fix it", async () => {
   const path = await directory();
   const file = join(path, "runtime.json");
-  await writeFile(file, "");
-  const store = runtimeConfigurationStore(path);
-  await expect(store.read()).rejects.toThrow(
-    new RegExp(
-      `${file.replace(/[.*+?^${}()|[\\\]]/g, "\\$&")} is not valid JSON \\(.+\\)\\. Fix the file, or move it aside`,
+  // A parser message can quote the text; none of it may reach the error.
+  await writeFile(file, 'SECRET{"apiKey": "sk-example"}');
+  await expect(runtimeConfigurationStore(path).read()).rejects.toThrow(
+    new Error(
+      `${file} is not valid JSON. Fix the file, or move it aside and set up your profile again.`,
     ),
   );
 });

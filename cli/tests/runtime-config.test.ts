@@ -474,25 +474,38 @@ test("Ollama setup uses loopback by default and asks for no secret", async () =>
   expect(await (await runtimeCredentials()).list()).toEqual([]);
 });
 
-test("aex pic list on a broken runtime.json names the file", async () => {
-  const xdg = await mkdtemp(join(tmpdir(), "aex-broken-runtime-"));
-  try {
-    await mkdir(join(xdg, "aex"), { recursive: true });
-    await writeFile(join(xdg, "aex", "runtime.json"), "");
-    const proc = Bun.spawn(
-      ["bun", join(import.meta.dir, "..", "index.ts"), "pic", "list"],
-      {
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, XDG_CONFIG_HOME: xdg },
-      },
-    );
-    const err = await new Response(proc.stderr).text();
-    expect(await proc.exited).not.toBe(0);
-    expect(err).toContain(join(xdg, "aex", "runtime.json"));
-    expect(err).toContain("is not valid JSON");
-    expect(err).not.toContain("Unexpected end of JSON input\n");
-  } finally {
-    await rm(xdg, { recursive: true, force: true });
-  }
-});
+for (const command of [["pic", "list"], ["run"]]) {
+  test(`aex ${command.join(" ")} on a broken runtime.json names the file`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "aex-broken-runtime-"));
+    const xdg = join(root, "config");
+    try {
+      await mkdir(join(xdg, "aex"), { recursive: true });
+      await mkdir(join(root, "agent"));
+      await writeFile(join(xdg, "aex", "runtime.json"), "SECRET{");
+      const args =
+        command[0] === "run" ? [...command, join(root, "agent")] : command;
+      const proc = Bun.spawn(
+        ["bun", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          env: {
+            ...process.env,
+            HOME: root,
+            XDG_CONFIG_HOME: xdg,
+            XDG_CACHE_HOME: join(root, "cache"),
+          },
+        },
+      );
+      const err = await new Response(proc.stderr).text();
+      expect(await proc.exited).not.toBe(0);
+      expect(err).toContain(
+        `${join(xdg, "aex", "runtime.json")} is not valid JSON. Fix the file`,
+      );
+      expect(err).not.toContain("SECRET");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}

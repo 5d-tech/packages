@@ -147,10 +147,10 @@ export function runtimeConfigurationStore(directory: string) {
     let document: unknown;
     try {
       document = JSON.parse(text);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
+    } catch {
+      // The parser's message can quote the file's text, so it stays out.
       throw new Error(
-        `${path} is not valid JSON (${reason}). Fix the file, or move it aside and set up your profile again.`,
+        `${path} is not valid JSON. Fix the file, or move it aside and set up your profile again.`,
       );
     }
     return validateConfiguration(Configuration.parse(document));
