@@ -224,7 +224,6 @@ async function initCommandLines(
       stderr: "pipe",
       env: {
         ...process.env,
-        TOKENS_URL: "",
         XDG_CONFIG_HOME: join(workDir, "xdg"),
         AEX_PLATFORM_URL: "http://127.0.0.1:9",
         ...env,

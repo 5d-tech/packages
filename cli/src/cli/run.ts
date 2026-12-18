@@ -256,7 +256,7 @@ export interface RunLocalAgentOptions {
   platform?: string;
   /** Skip the content-addressed cache for a remote bundle. */
   noCache?: boolean;
-  /** OpenAI v1-compatible base URL. Falls back to $TOKENS_URL. Selects BYO
+  /** OpenAI v1-compatible base URL, from --api-url only. Selects BYO
    * mode when present; otherwise a stored login selects platform mode. */
   apiUrl?: string;
   /** Model name. BYO: falls back to $TOKENS_MODEL, then a sensible default.
