@@ -131,10 +131,21 @@ versions this aex pins. Where you create the agent determines how it builds.
 
 ### `aex upgrade`
 
-Asks the platform (`--platform`, else the configured one) for the current kit
-version with your `aex login` token. When it is the installed version, it
-says so and stops. Otherwise it downloads the kit zip, unzips it with the
-system `unzip`, and runs the incoming kit's `install.sh`.
+`aex upgrade` updates the aex kit. An aex installed with npm has no kit, so it
+prints how to update with npm and exits 0, without calling the platform:
+
+```
+npm i -g @5d-tech/aex-cli@latest
+```
+
+If `AEX_HOME` is set to a folder with no kit, it says so on stderr, explains
+how to switch to npm (unset `AEX_HOME`, then `npm i -g @5d-tech/aex-cli`) and
+exits 1.
+
+With a kit, it asks the platform (`--platform`, else the configured one) for
+the current kit version with your `aex login` token. When it is the installed
+version, it says so and stops. Otherwise it downloads the kit zip, unzips it
+with the system `unzip`, and runs the incoming kit's `install.sh`.
 On supported Macs and Linux hosts the installer provisions the Pixel scene
 runtime before switching kits. It reuses the cached Electron download when
 its checksum matches the new kit's pin.

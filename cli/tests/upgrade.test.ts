@@ -12,9 +12,12 @@
 // Accepts: a newer version installs; the same version stops with no GET; a
 //   401 refreshes once and succeeds.
 // Rejects: two 401s (run `aex login`), no login, 503, a 302, a bad or missing
-//   X-Aex-Kit-Version (nothing is downloaded), no kit installed, a failing
-//   installer. Before any request: a platform that is not https and not
-//   host-local http, and a kit folder without aex/aex.mjs.
+//   X-Aex-Kit-Version (nothing is downloaded), a failing installer. Before
+//   any request: a platform that is not https and not host-local http, and a
+//   kit folder without aex/aex.mjs.
+// No kit, and no request: with AEX_HOME unset or blank it is an npm install,
+//   told how to update with npm; with AEX_HOME naming a folder that holds no
+//   kit, it is told how to switch to npm.
 // The download's temp folder is gone after a success and after a failure
 // (TMPDIR points at a per-test folder).
 
@@ -57,7 +60,11 @@ import {
   sessionFolders,
   writeSessionMeta,
 } from "../src/cli/sessionFolders";
-import { runUpgrade } from "../src/cli/upgrade";
+import {
+  aexHomeNoKitMessage,
+  NPM_UPDATE_MESSAGE,
+  runUpgrade,
+} from "../src/cli/upgrade";
 
 import { rememberingTurn } from "./rememberingTurn";
 
@@ -668,15 +675,62 @@ describe("the faults that stay faults", () => {
       "0.1.0-aaaaaaa\n",
     );
   });
+});
 
-  test("no installed kit says how to install one", async () => {
+describe("no kit", () => {
+  test.each([
+    [undefined, "unset"],
+    ["", "empty"],
+    ["  ", "only spaces"],
+  ])("AEX_HOME %p (%s) is an npm install, told how to update with npm", async (home) => {
     await login();
+    const sent: string[] = [];
+    const result = await runUpgrade({
+      platformUrl: platform,
+      env: home === undefined ? {} : { AEX_HOME: home },
+      fetchImpl: recordingFetch(sent),
+    });
+    expect(result).toEqual({ status: "no-kit" });
+    expect(NPM_UPDATE_MESSAGE).toBe(
+      "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest",
+    );
+    expect(sent).toEqual([]);
+    expect(fake.requests).toEqual([]);
+  });
+
+  // The message names AEX_HOME as given, spaces and all.
+  test.each([
+    ["a missing folder", false, ""],
+    ["an existing folder with no aex/", true, ""],
+    ["a missing folder with spaces around it", false, " "],
+  ])("AEX_HOME set to %s says how to switch to npm", async (_, exists, pad) => {
+    await login();
+    const sent: string[] = [];
+    const nowhere = join(dir, "nowhere");
+    if (exists) await mkdir(nowhere);
+    const home = `${pad}${nowhere}${pad}`;
+    const result = await runUpgrade({
+      platformUrl: platform,
+      env: { AEX_HOME: home },
+      fetchImpl: recordingFetch(sent),
+    });
+    expect(result).toEqual({ status: "aex-home-no-kit", path: home });
+    expect(aexHomeNoKitMessage(home)).toBe(
+      `AEX_HOME is set to ${home}, but there's no aex kit there.\n\nthe aex kit is deprecated. to switch to npm, run:\n  unset AEX_HOME\n  npm i -g @5d-tech/aex-cli\n\nthen remove AEX_HOME from your shell profile (~/.zshrc or similar)`,
+    );
+    expect(sent).toEqual([]);
+    expect(fake.requests).toEqual([]);
+  });
+
+  test("a platform that is not https is still refused first", async () => {
+    const sent: string[] = [];
     await expect(
       runUpgrade({
-        platformUrl: platform,
-        env: { AEX_HOME: join(dir, "nowhere") },
+        platformUrl: "http://example.test",
+        env: {},
+        fetchImpl: recordingFetch(sent),
       }),
-    ).rejects.toThrow("no aex kit found");
-    expect(fake.requests).toEqual([]);
+    ).rejects.toThrow("is not https");
+    expect(sent).toEqual([]);
   });
 });

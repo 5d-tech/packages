@@ -14,10 +14,30 @@ import { findKitRoot, KIT_VERSION, readKitVersion } from "./kit";
 import { getAccessToken } from "./rpcClient";
 
 /** What `runUpgrade` did. */
-export interface UpgradeResult {
-  status: "up-to-date" | "installed";
-  /** The kit version now installed. */
-  version: string;
+export type UpgradeResult =
+  | {
+      status: "up-to-date" | "installed";
+      /** The kit version now installed. */
+      version: string;
+    }
+  // No kit: this aex came from npm, which `npm i -g` updates.
+  | { status: "no-kit" }
+  // $AEX_HOME names a folder that holds no kit (the path as given).
+  | { status: "aex-home-no-kit"; path: string };
+
+/** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
+export const NPM_UPDATE_MESSAGE =
+  "this aex was installed with npm. to update it, run:\n  npm i -g @5d-tech/aex-cli@latest";
+
+/** What `aex upgrade` prints to stderr when $AEX_HOME is set but holds no kit. */
+export function aexHomeNoKitMessage(path: string): string {
+  return `AEX_HOME is set to ${path}, but there's no aex kit there.
+
+the aex kit is deprecated. to switch to npm, run:
+  unset AEX_HOME
+  npm i -g @5d-tech/aex-cli
+
+then remove AEX_HOME from your shell profile (~/.zshrc or similar)`;
 }
 
 /** Where `runUpgrade` looks and talks. */
@@ -44,8 +64,9 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 }
 
 /**
- * Upgrades the installed kit. Throws an error whose message says what to do
- * when there is no kit, no login, or the platform cannot serve a kit.
+ * Upgrades the installed kit. Returns `no-kit` when there is none (an npm
+ * install). Throws an error whose message says what to do when there is no
+ * login or the platform cannot serve a kit.
  */
 export async function runUpgrade(
   options: UpgradeOptions,
@@ -60,9 +81,10 @@ export async function runUpgrade(
   }
   const kitRoot = await findKitRoot(env);
   if (kitRoot === undefined) {
-    throw new Error(
-      "no aex kit found: install it, or set AEX_HOME to its folder",
-    );
+    const home = env.AEX_HOME;
+    return home?.trim()
+      ? { status: "aex-home-no-kit", path: home }
+      : { status: "no-kit" };
   }
   // install.sh replaces this folder, so it must be a kit: findKitRoot checks
   // only for the aex/ folder.
