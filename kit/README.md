@@ -297,6 +297,11 @@ guides and skills come from, so a link in a spec or a README works here too.
 rm -rf ~/.aex ~/.local/bin/aex ~/.claude/skills/build-agent ~/.agents/skills/build-agent
 ```
 
+This is for the kit. If you switched to aex from npm, do not run it: `~/.aex`
+holds the npm aex's sessions and local memory too. Remove that aex with
+`npm uninstall --global @5d-tech/aex-cli` and keep `~/.aex` unless you want to
+delete your sessions.
+
 Uninstalling leaves previous kit backups and their saved sessions in place.
 The installer prints each backup location during the upgrade.
 

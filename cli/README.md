@@ -26,13 +26,12 @@ from npm, run `npm install --global @5d-tech/aex-cli`. For interactive scenes, r
 `aex skills install` once to link the build-agent skill into
 `~/.claude/skills` and `~/.agents/skills`, so your coding agent can use it.
 
-You can also build from source. The aex kit is deprecated: see
+To work on `aex` and the SDKs, build from a clone of
+[5d-tech/packages](https://github.com/5d-tech/packages): run
+`git submodule update --init` and `bun install` at the repository root, then
+`cli/scripts/build.sh`, which builds `cli/dist/aex.mjs` and links it to
+`~/.local/bin/aex`. The aex kit is deprecated: see
 [Moving from the kit to npm](#moving-from-the-kit-to-npm).
-
-- **A clone of [5d-tech/packages](https://github.com/5d-tech/packages)**, to
-  work on `aex` and the SDKs: run `git submodule update --init` and
-  `bun install` at the repository root, then `cli/scripts/build.sh`, which
-  builds `cli/dist/aex.mjs` and links it to `~/.local/bin/aex`.
 
 The built CLI runs under Node 22 or later. Bun is the development toolchain.
 To run a command from source without a build, use `bun run index.ts <command>`
@@ -705,16 +704,29 @@ prints these steps and downloads nothing:
 
 ```
 the aex kit is deprecated. to switch to npm, run:
-  npm i -g @5d-tech/aex-cli
-  rm <link>
 
-your login and sessions carry over
+  rm ~/.local/bin/aex
+  npm install --global @5d-tech/aex-cli
+
+then open a new terminal and run:
+
+  aex skills install
+
+your login, settings and sessions carry over.
+keep ~/.aex: aex keeps your sessions and local memory there.
 ```
 
 `<link>` is the path you start aex from, usually `~/.local/bin/aex`, the link
-the kit installer made. Your login (`~/.config/aex`) and your saved sessions
-stay where they are, so the npm aex uses them as they are. `~/.aex` can stay
-or be deleted once you no longer need its sessions.
+the kit installer made. Remove it first: if npm's global folder is `~/.local`,
+`npm install --global` fails with `EEXIST` while the link is there. Open a new
+terminal afterwards, because bash remembers the old path. `aex skills install`
+points `~/.claude/skills/build-agent` and `~/.agents/skills/build-agent` at the
+npm copy of the skill; without it, coding agents keep the kit's old copy. Your
+login and settings (`~/.config/aex`) carry over. Keep `~/.aex`: the npm aex
+keeps its sessions, local memory and runtime state there too. If
+`npm install --global` fails with `EACCES`, your npm prefix needs admin rights;
+see npm's guide to fixing permissions. If `aex` is then not found, add
+`$(npm prefix -g)/bin` to your `PATH`.
 
 ## Development
 
