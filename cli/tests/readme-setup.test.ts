@@ -3,14 +3,23 @@
 // repository (`docs/lib/setup.ts`, no imports), which the vendored copy under
 // `vendor/protocols` carries. Accepts: the block's commands equal
 // `SETUP_STEPS`, in order. Rejects: a changed, dropped, added or reordered
-// command.
+// command. The module is loaded through a computed path because silver
+// vendors this repository at `sdk/` without the submodule and typechecks
+// `sdk/cli`, so a static import would fail there with TS2307.
 
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SETUP_STEPS } from "../../vendor/protocols/docs/lib/setup";
+import { z } from "zod";
 
 const readme = join(import.meta.dir, "../README.md");
+const setupPath = join(
+  import.meta.dir,
+  "../../vendor/protocols/docs/lib/setup.ts",
+);
+const SETUP_STEPS = z
+  .object({ SETUP_STEPS: z.array(z.string()) })
+  .parse(await import(setupPath)).SETUP_STEPS;
 
 /** The commands in the first code block under the "Install" heading. */
 function installCommands(input: string): string[] {
