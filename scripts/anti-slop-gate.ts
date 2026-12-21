@@ -50,7 +50,7 @@ export function isBaselined(file: string): boolean {
 }
 
 /** Directories with no TypeScript the gate is responsible for. */
-// `vendor` holds the protocols repository (a submodule), which runs its own gate.
+// `vendor/protocols` links to a protocols checkout, which runs its own gate.
 const NOT_CODE = new Set(["node_modules", "vendor"]);
 
 /** Workspace groups whose children are linted one at a time, not as a whole. */

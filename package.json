@@ -9,6 +9,7 @@
     "tools/terminal-scene"
   ],
   "scripts": {
+    "postinstall": "bun scripts/link-protocols.ts",
     "pack:npm": "node scripts/pack-npm.mjs && node scripts/pack-aex.mjs",
     "typecheck": "bun --filter '*' typecheck",
     "test": "bun test scripts/ kit/ && bun --filter '*' test",

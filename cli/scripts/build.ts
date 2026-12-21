@@ -96,8 +96,8 @@ await Promise.all([
 
 // `aex skills install` links this copy for people who installed from npm.
 // Clear the old copy first, so a file deleted upstream does not linger.
-// A checkout that carries this repository without its submodule (a git
-// subtree keeps vendor/protocols empty) builds without the skill;
+// A checkout without vendor/protocols (no protocols checkout beside it, or a
+// copy of this repository in another one) builds without the skill;
 // scripts/pack-aex.mjs refuses to pack that build for npm.
 const skillSource = join(
   cliDir,
@@ -109,6 +109,6 @@ if (existsSync(join(skillSource, "SKILL.md"))) {
   await cp(skillSource, skillOut, { recursive: true });
 } else {
   console.warn(
-    "vendor/protocols is not checked out: built without the build-agent skill",
+    "vendor/protocols is missing: built without the build-agent skill",
   );
 }

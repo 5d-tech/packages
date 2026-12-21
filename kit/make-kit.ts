@@ -5,7 +5,7 @@
 //   bun kit/make-kit.ts --release           (kit/release, checked in)
 //
 // The kit holds aex, built from this repository, and a subset of 5d-tech/protocols
-// (the vendor/protocols submodule) at the same paths, so a path in a spec or a
+// (vendor/protocols, a link to a protocols checkout) at the same paths, so a path in a spec or a
 // skill means the same file in both. The SDK and the example agents are not
 // in it: agents take the SDK from npm, and the examples are in 5d-tech/agents.
 // Plus:
@@ -18,7 +18,7 @@
 //
 // Only files that git tracks in vendor/protocols and that KIT_PATHS names are
 // copied, so a new folder there stays out of the kit until it is added here.
-// The kit carries the protocols commit the submodule is pinned at.
+// The kit carries the commit that protocols checkout is at.
 //
 // Before zipping, the build scans the kit's text files for this repository's
 // path, and fails if any names it.
@@ -172,7 +172,7 @@ const tracked = run("git", ["ls-files", "-z", "--", ...KIT_PATHS], protocols)
   .filter((path) => path !== "" && !excluded(path));
 if (tracked.length === 0) {
   throw new Error(
-    `${protocols} holds none of the kit's files: run \`git submodule update --init\``,
+    `${protocols} holds none of the kit's files: clone protocols beside this repository and run \`bun install\``,
   );
 }
 for (const path of tracked) {

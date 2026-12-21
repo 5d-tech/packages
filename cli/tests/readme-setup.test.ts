@@ -1,10 +1,10 @@
 // The "Install" code block in `cli/README.md` is a hand-kept copy of the
 // first-time setup commands. The one source is `SETUP_STEPS` in the protocols
-// repository (`docs/lib/setup.ts`, no imports), which the vendored copy under
-// `vendor/protocols` carries. Accepts: the block's commands equal
+// repository (`docs/lib/setup.ts`, no imports), which `vendor/protocols`
+// links to. Accepts: the block's commands equal
 // `SETUP_STEPS`, in order. Rejects: a changed, dropped, added or reordered
 // command. The module is loaded through a computed path because a project
-// that vendors this repository without the `vendor/protocols` submodule and
+// that vendors this repository without `vendor/protocols` and
 // typechecks `cli` would otherwise fail with TS2307.
 
 import { expect, test } from "bun:test";
