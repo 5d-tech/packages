@@ -907,3 +907,36 @@ test("replay keeps one tool row across a block and closes interrupted calls", as
     controller.dispose();
   }
 });
+
+test("agent URLs cannot hide Portal paths in a query or fragment", () => {
+  for (const url of [
+    "https://example.org/?token=x",
+    "https://example.org/#x",
+    "file:///tmp/agent",
+  ])
+    expect(() => normalizeAgentUrl(url)).toThrow("Portal URL");
+});
+
+test("a bearer-protected agent cannot redirect the token to another path", async () => {
+  const paths: string[] = [];
+  const redirect = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const url = new URL(request.url);
+      paths.push(url.pathname);
+      if (url.pathname === "/other") return new Response("unexpected");
+      return Response.redirect(new URL("/other", url).href);
+    },
+  });
+  const client = new PortalDebugClient({
+    baseUrl: redirect.url.origin,
+    bearerToken: "test-token",
+  });
+  try {
+    await expect(client.details()).rejects.toThrow();
+    expect(paths).toEqual(["/portal.v1/"]);
+  } finally {
+    client.dispose();
+    redirect.stop(true);
+  }
+});

@@ -222,9 +222,9 @@ export interface StageBundleOptions {
 /**
  * Stage a `<bundle-or-dir>` argument into a fresh temp directory holding one
  * `.axe`. A directory is packed on the fly; an existing `.axe` file is copied in
- * (so the mount holds only the bundle). Remote URLs are rejected — `run` is a
- * local-development command. On any failure the temp dir is removed so a failed
- * stage never leaks. The returned `cleanup` removes the temp dir on teardown.
+ * (so the mount holds only the bundle). Portal URLs go directly to chat and
+ * never need staging. On failure the temp directory is removed. The returned
+ * `cleanup` removes the temp dir on teardown.
  */
 export async function stageBundle(
   bundleOrDir: string,
@@ -232,7 +232,7 @@ export async function stageBundle(
 ): Promise<StagedBundle> {
   if (isRemoteUrl(bundleOrDir)) {
     throw new Error(
-      `run takes a local .axe file or an agent source directory, not a URL: ${bundleOrDir}`,
+      "Bundle staging needs a local .axe file or source directory, not a URL",
     );
   }
 

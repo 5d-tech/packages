@@ -191,8 +191,16 @@ export class PortalDebugClient implements PortalDebugClientLike {
     // the key is added only when a caller actually supplied one.
     const clientOptions: AgentClientOptions = { baseUrl };
     if (options.fetch) clientOptions.fetch = options.fetch;
-    if (options.bearerToken) clientOptions.bearerToken = options.bearerToken;
-    if (!options.bearerToken && options.openBrowser) {
+    if (options.bearerToken) {
+      clientOptions.bearerToken = options.bearerToken;
+      // Even a same-origin redirect could send this agent's token to another app.
+      const transport = options.fetch ?? fetch;
+      clientOptions.fetch = Object.assign(
+        (input: string | URL | Request, init?: RequestInit) =>
+          transport(input, { ...init, redirect: "error" }),
+        { preconnect: transport.preconnect },
+      );
+    } else if (options.openBrowser) {
       this.oauth = new ChatOAuth(options.openBrowser, options.fetch ?? fetch);
       clientOptions.fetch = this.oauth.fetch;
     }
@@ -1128,11 +1136,26 @@ export class ChatSessionController {
   }
 }
 
-/**
- * Normalizes a Portal base URL for appending service method paths.
- */
+/** Validate the agent address before displaying it or appending Portal paths. */
+export function parseAgentUrl(url: string): URL {
+  const parsed = URL.parse(url);
+  if (
+    !parsed ||
+    !["https:", "http:"].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.href.includes("?") ||
+    parsed.href.includes("#")
+  )
+    throw new Error(
+      "Use an HTTP or HTTPS Portal URL without credentials, query or fragment",
+    );
+  return parsed;
+}
+
+/** Normalize a Portal base URL for appending service method paths. */
 export function normalizeAgentUrl(url: string): string {
-  const parsed = new URL(url);
+  const parsed = parseAgentUrl(url);
   if (!parsed.pathname.endsWith("/")) {
     parsed.pathname = `${parsed.pathname}/`;
   }

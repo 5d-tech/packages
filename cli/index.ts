@@ -10,7 +10,8 @@
 import { resolve } from "node:path";
 import { Command, type Help, Option } from "commander";
 import { openBrowser, runLogin, runLogout, runWhoami } from "./src/cli/auth";
-import { runChat } from "./src/cli/chatCommand";
+import { isRemoteUrl } from "./src/cli/bundleSource";
+import { portalBearer, runChat } from "./src/cli/chatCommand";
 import { exportMaxBytes } from "./src/cli/chatExport";
 import type { SceneRendererMode } from "./src/cli/chatScenes";
 import { checkSummaryLines, runCheck } from "./src/cli/check";
@@ -115,32 +116,49 @@ function sceneRendererOption() {
     .choices(SCENE_RENDERER_MODES)
     .env("AEX_SCENE_RENDERER");
 }
+
+/** Keep explicit Portal credentials separate from model and index credentials. */
+function portalTokenOption() {
+  return new Option(
+    "--token-env <name>",
+    "Read a Portal bearer token from this environment variable (agent URLs only)",
+  );
+}
+
+interface PortalChatFlags {
+  uuid?: string;
+  tokenEnv?: string;
+  sceneRenderer?: SceneRendererMode;
+}
+
+/** Connect directly to a running agent without resolving a bundle or starting a VM. */
+async function chatAtUrl(url: string, opts: PortalChatFlags) {
+  await runChat({
+    url,
+    clientUuid: opts.uuid,
+    bearerToken: portalBearer(url, opts.tokenEnv),
+    sceneRenderer: await resolveSceneRenderer(opts.sceneRenderer),
+  });
+}
+
 program
   .command("chat")
   .description("Open an interactive Portal chat for debugging an agent")
-  .argument("<url>", "Base URL for the Portal server")
+  .argument("<url>", "Base URL or protocol root of a running Portal server")
+  .addOption(portalTokenOption())
   .option("--uuid <uuid>", "Client UUID to send when creating the session")
   .addOption(sceneRendererOption())
-  .action(
-    async (
-      url: string,
-      opts: { uuid?: string; sceneRenderer?: RunCommandFlags["sceneRenderer"] },
-    ) => {
-      try {
-        await runChat({
-          url,
-          clientUuid: opts.uuid,
-          sceneRenderer: await resolveSceneRenderer(opts.sceneRenderer),
-        });
-        // Chat has restored the terminal and closed the session. Node can
-        // keep the aborted SSE socket alive until the server sends again.
-        process.exit(0);
-      } catch (err) {
-        console.error(formatCliError("chat", cliErrorMessage(err)));
-        process.exit(1);
-      }
-    },
-  );
+  .action(async (url: string, opts: PortalChatFlags) => {
+    try {
+      await chatAtUrl(url, opts);
+      // Chat has restored the terminal and closed the session. Node can
+      // keep the aborted SSE socket alive until the server sends again.
+      process.exit(0);
+    } catch (err) {
+      console.error(formatCliError("chat", cliErrorMessage(err)));
+      process.exit(1);
+    }
+  });
 
 /** Option group layout for `aex run --help`. */
 const RUN_OPTION_GROUPS: ReadonlyArray<{
@@ -150,6 +168,7 @@ const RUN_OPTION_GROUPS: ReadonlyArray<{
   {
     title: "Session & Interface",
     flags: [
+      "--token-env",
       "--serve",
       "--tui",
       "--chat",
@@ -271,14 +290,15 @@ function formatGroupedRunHelp(cmd: Command, helper: Help): string {
 program
   .command("run")
   .description(
-    "Run an agent locally in a VM (opens terminal chat on a TTY; pass --serve for HTTP only)",
+    "Run an agent in a local VM or connect to a Portal URL in the terminal. URL connections accept --tui, --scene-renderer and --token-env.",
   )
   .argument(
-    "[bundle-or-dir]",
-    "Local path, @owner/name[@version], or agency://agents/<id>[@version]",
+    "[agent]",
+    "Local path, @owner/name[@version], agency://agents/<id>[@version], or http(s):// Portal URL",
     ".",
   )
   .configureHelp({ formatHelp: jsonMeta ? jsonHelp : formatGroupedRunHelp })
+  .addOption(portalTokenOption())
   .option(
     "--platform <url>",
     "Agency backend base URL used for remote refs (normal config precedence applies)",
@@ -406,13 +426,31 @@ program
     "--export-max-bytes <size>",
     "The most bytes the unpacked --from-export may hold, such as 4GiB ($AEX_EXPORT_MAX_BYTES; default 1.375 GiB, which fits the default state and session files quotas). Raise it for an export from a host with larger quotas",
   )
-  .action(async (bundleOrDir: string, opts: RunCommandFlags) => {
-    if (opts.alwaysAllow) console.warn(ALWAYS_ALLOW_DEPRECATION);
+  .action(async (agent: string, opts: RunCommandFlags, command: Command) => {
     try {
-      await runLocalAgent({
-        ...runOptionsFromFlags(bundleOrDir, opts),
-        sceneRenderer: await resolveSceneRenderer(opts.sceneRenderer),
-      });
+      if (isRemoteUrl(agent)) {
+        // Check only flags the person supplied, ignoring local launch defaults.
+        const unsupported = command.options.find(
+          (option) =>
+            command.getOptionValueSource(option.attributeName()) === "cli" &&
+            !["--tui", "--scene-renderer", "--token-env"].includes(
+              option.long ?? "",
+            ),
+        );
+        if (unsupported)
+          throw new Error(
+            `${unsupported.long} cannot be used with a Portal URL. Use --tui, --scene-renderer or --token-env to configure terminal chat.`,
+          );
+        await chatAtUrl(agent, opts);
+      } else {
+        if (opts.tokenEnv !== undefined)
+          throw new Error("--token-env requires a Portal URL");
+        if (opts.alwaysAllow) console.warn(ALWAYS_ALLOW_DEPRECATION);
+        await runLocalAgent({
+          ...runOptionsFromFlags(agent, opts),
+          sceneRenderer: await resolveSceneRenderer(opts.sceneRenderer),
+        });
+      }
       process.exit(0);
     } catch (err) {
       console.error(formatCliError("run", cliErrorMessage(err)));
@@ -431,6 +469,7 @@ const ALWAYS_ALLOW_DEPRECATION =
 
 /** The commander option shape of `aex run`. */
 interface RunCommandFlags {
+  tokenEnv?: string;
   pic?: string;
   runtimeProfile?: string;
   apiUrl?: string;

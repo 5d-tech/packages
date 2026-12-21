@@ -11,6 +11,7 @@ import {
   ChatSessionController,
   normalizeAgentUrl,
   PortalDebugClient,
+  parseAgentUrl,
   type ResumedSession,
   renderApprovalBanner,
 } from "./chat";
@@ -78,12 +79,35 @@ function assertTerminal(
   }
 }
 
+/** Read only the named agent credential. Keep bearer tokens off plaintext remote connections. */
+export function portalBearer(
+  url: string,
+  tokenEnv?: string,
+): string | undefined {
+  const agent = parseAgentUrl(url);
+  if (tokenEnv === undefined) return;
+  if (
+    agent.protocol !== "https:" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(agent.hostname)
+  )
+    throw new Error("--token-env requires HTTPS or a loopback agent");
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokenEnv))
+    throw new Error("--token-env expects an environment variable name");
+  const token = Object.hasOwn(process.env, tokenEnv)
+    ? process.env[tokenEnv]?.trim()
+    : undefined;
+  if (!token) throw new Error(`Set ${tokenEnv} to the Portal bearer token`);
+  if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token))
+    throw new Error(`Invalid Portal bearer token in ${tokenEnv}`);
+  return token;
+}
+
 /** Builds the session controller for one chat, with a client per agent URL.
  * Exported for the `--from-export` test, which drives it without a screen. */
 export function createChatController(
   options: ChatCommandOptions,
 ): ChatSessionController {
-  // The token belongs to the agent `aex run` started. A URL typed later in
+  // The token belongs to the initial agent. A URL typed later in
   // the TUI is a different agent and must never receive it.
   const ownUrl = normalizeAgentUrl(options.url);
   const createDebugClient = (url: string) =>

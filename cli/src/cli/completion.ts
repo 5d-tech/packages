@@ -31,7 +31,10 @@ const TOP_COMMANDS = [
   "completion",
 ] as const;
 
+const CHAT_FLAGS = ["--uuid", "--scene-renderer", "--token-env"] as const;
+
 const RUN_FLAGS = [
+  "--token-env",
   "--serve",
   "--tui",
   "--chat",
@@ -78,6 +81,7 @@ export function generateCompletionScript(shell: CompletionShell): string {
   const cmds = TOP_COMMANDS.join(" ");
   const keys = CONFIG_KEYS.join(" ");
   const runFlags = RUN_FLAGS.join(" ");
+  const chatFlags = CHAT_FLAGS.join(" ");
 
   if (shell === "zsh") {
     return `#compdef aex
@@ -87,7 +91,7 @@ export function generateCompletionScript(shell: CompletionShell): string {
 _aex() {
   local -a commands
   commands=(
-    'run:Run an agent locally in a microsandbox VM'
+    'run:Run an agent locally or chat with a Portal URL'
     'chat:Open an interactive Portal chat for a running agent'
     'init:Scaffold a new agent directory'
     'pack:Package an agent directory into an .axe bundle'
@@ -143,6 +147,9 @@ _aex() {
       if (( CURRENT == 3 )); then
         compadd zsh bash fish
       fi
+      ;;
+    chat)
+      if [[ "$words[CURRENT]" == -* ]]; then compadd ${chatFlags}; fi
       ;;
     run)
       if [[ "$words[CURRENT]" == -* ]]; then
@@ -202,6 +209,9 @@ _aex_completions() {
         COMPREPLY=( $(compgen -W "zsh bash fish" -- "\${cur}") )
       fi
       ;;
+    chat)
+      COMPREPLY=( $(compgen -W "${chatFlags}" -- "\${cur}") )
+      ;;
     run)
       if [[ "\${cur}" == -* ]]; then
         COMPREPLY=( $(compgen -W "${runFlags}" -- "\${cur}") )
@@ -233,6 +243,10 @@ complete -c aex -f -n "__fish_seen_subcommand_from scenes" -a "install"
 complete -c aex -f -n "__fish_seen_subcommand_from skills" -a "install"
 complete -c aex -f -n "__fish_seen_subcommand_from sessions" -a "ls rm prune"
 complete -c aex -f -n "__fish_seen_subcommand_from completion" -a "zsh bash fish"
+${CHAT_FLAGS.map(
+  (flag) =>
+    `complete -c aex -n "__fish_seen_subcommand_from chat" -l ${flag.slice(2)}`,
+).join("\n")}
 ${RUN_FLAGS.map((flag) => `complete -c aex -n "__fish_seen_subcommand_from run" -l ${flag.slice(2)}`).join("\n")}
 `;
 }

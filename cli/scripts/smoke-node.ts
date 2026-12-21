@@ -123,11 +123,11 @@ async function expectSameBytesAsBun(
 
 /** Exercises conversation rendering and terminal commands in the shipped Node UI. */
 async function expectChatConversation(
-  agentUrl: string,
+  args: string[],
   cwd: string,
   quitKey: string,
 ): Promise<void> {
-  const step = `chat renders Markdown and tools, steers, reports command errors, and confirms ${quitKey === "\x03" ? "raw" : "Kitty"} Ctrl+C`;
+  const step = `${args[0]} renders Markdown and tools, steers, reports command errors, and confirms ${quitKey === "\x03" ? "raw" : "Kitty"} Ctrl+C`;
   const separateReplies =
     /Agent\s+Let me look that up\.\s+\/tool 1\s+Completed Looking up[^\r\n]*\s+Agent\s+The tool says: result for weather\s+tomorrow/;
   const markdownTable = /┌[─┬]+┐\s+│ Area\s+│ Contents\s+│\s+├[─┼]+┤/;
@@ -144,11 +144,12 @@ async function expectChatConversation(
     | "second hint"
     | "done" = "conversation";
   const decoder = new TextDecoder();
-  const proc = Bun.spawn(["node", bundle, "chat", agentUrl], {
+  const proc = Bun.spawn(["node", bundle, ...args], {
     cwd,
     env: {
       ...process.env,
       XDG_CONFIG_HOME: join(cwd, "xdg"),
+      SMOKE_PORTAL_TOKEN: "fixture-token",
       TERM_PROGRAM: "vscode",
       PI_HYPERLINKS: "1",
     },
@@ -803,10 +804,33 @@ try {
   );
   for (const ctrlC of ["\x03", "\x1b[99;5u"]) {
     await expectChatConversation(
-      `http://localhost:${server.port}`,
+      ["chat", `http://localhost:${server.port}`],
       workDir,
       ctrlC,
     );
+  }
+  // Require the named token for the card, session, event stream and commands.
+  const protectedAgent = Bun.serve({
+    port: 0,
+    fetch(request) {
+      if (request.headers.get("authorization") !== "Bearer fixture-token")
+        return new Response(null, { status: 401 });
+      return fixture.fetch(request);
+    },
+  });
+  try {
+    await expectChatConversation(
+      [
+        "run",
+        `http://localhost:${protectedAgent.port}/portal.v1/`,
+        "--token-env",
+        "SMOKE_PORTAL_TOKEN",
+      ],
+      workDir,
+      "\x1b[99;5u",
+    );
+  } finally {
+    protectedAgent.stop(true);
   }
   console.log("node smoke test passed");
 } finally {
