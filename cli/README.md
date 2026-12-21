@@ -64,7 +64,7 @@ Run `aex --help` or `aex <command> --help` for the options of your build.
 | `aex pack <source-dir>` | Packs a source directory into an agent file. |
 | `aex check <bundle>` | Checks an agent file against its lockfile. |
 | `aex inspect <bundle>` | Prints the lockfile of an agent file. |
-| `aex run [bundle-or-dir]` | Runs an agent in a local microVM. Defaults to the current folder. |
+| `aex run [agent]` | Runs an agent locally or opens terminal chat with a running Portal agent by URL. |
 | `aex chat <url>` | Opens a terminal Portal chat with an agent. |
 | `aex setup`, `aex pic` | [Configure your own providers and manage PIC profiles](#local-pic-providers). |
 | `aex providers`, `aex credentials` | Manage provider accounts and credentials. |
@@ -209,9 +209,21 @@ Prints the name, version, manifest version, lockfile version and file list
 (hash prefix, size, path) of an agent file, without a check. `<bundle>` is a
 local path or an `http(s)://` URL.
 
-### `aex run [bundle-or-dir]`
+### `aex run [agent]`
 
-Runs an agent on your machine. The current folder is the default.
+**Connect by URL.** Give `aex run` a Portal base URL or protocol root to
+open the same interactive terminal session as [`aex chat`](#aex-chat-url).
+
+```sh
+aex run https://bank.examples.agency
+aex run https://agent.example.org/portal.v1/ --token-env MY_AGENT_TOKEN
+```
+
+The agent stays on its server. You can skip VM setup, model configuration
+and `aex login`. URL connections accept `--tui`, `--scene-renderer` and
+`--token-env`. Press Ctrl+C twice to disconnect.
+
+**Run locally.** The current folder is the default.
 By default, `aex run` boots a runtime image in a
 [microsandbox](https://github.com/microsandbox/microsandbox) microVM, copies
 the agent file into the VM, and starts it. When the agent answers on its
@@ -302,7 +314,7 @@ If the agent no longer holds that session, the web chat starts a new one. A
 web chat that reaches the agent through a relay still creates its own
 session; only the run's own session is saved.
 
-`<bundle-or-dir>` is one of these:
+For a local run, choose one of these inputs.
 
 - an agent file (`.axe`);
 - a source directory, which `aex run` packs to a temporary file first;
@@ -542,9 +554,15 @@ aex run @owner/my-agent --from-export ./chat-export.tar.gz
 ### `aex chat <url>`
 
 Opens a full-screen terminal chat with the Portal agent at `<url>` (the
-base URL; the client adds `/portal.v1`). It reads the agent card, creates a
+base URL or the full `/portal.v1/` root). It reads the agent card, creates a
 session, and sends each message as a turn, until you press `Ctrl+C` twice. Use it
 to test a local or remote agent in an interactive terminal.
+
+Use a URL without credentials, a query string or a fragment. To supply a
+bearer token, set an environment variable and pass its name with
+`--token-env`. The token goes only to the initial agent over HTTPS or to a
+loopback server. The client refuses redirects and skips browser sign-in
+when using a token. It never selects a model or index credential automatically.
 
 For [Portal OAuth](https://github.com/5d-tech/protocols/blob/main/portal/specs/Portal.md#authentication), chat shows the
 agent URL and requested permissions before opening your browser. Type
@@ -564,6 +582,7 @@ to an index with `aex login` is separate.
 
 | Option | Meaning |
 |---|---|
+| `--token-env <name>` | Read the agent's bearer token from this environment variable. |
 | `--uuid <uuid>` | Client UUID to send when the session is created. |
 | `--scene-renderer <mode>` | Choose `auto`, `raw`, `png`, `pixel`, or `window` for scenes opened with `/scene`. The default is the `scene-renderer` config value, else `auto`. |
 

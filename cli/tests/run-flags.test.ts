@@ -59,3 +59,42 @@ test("--always-allow still parses, warns once that it is ignored, and is hidden 
   // Nothing is remembered, so there is nothing to reuse.
   expect(help).not.toContain("--use-previous-permission");
 });
+
+test("Portal URLs route directly to terminal chat without local setup", () => {
+  const url = "https://bank.examples.agency";
+  expect(
+    aex("run", url, "--tui", "--scene-renderer", "window").stderr,
+  ).toContain("needs an interactive terminal");
+  for (const flags of [
+    ["--serve"],
+    ["--no-cache"],
+    ["--pic", "agency"],
+    ["--mount", "/tmp:/work"],
+  ]) {
+    expect(aex("run", url, ...flags).stderr).toContain(
+      `${flags[0]} cannot be used with a Portal URL`,
+    );
+  }
+  expect(aex("run", ".", "--token-env", "TOKEN").stderr).toContain(
+    "--token-env requires a Portal URL",
+  );
+});
+
+test("run and chat validate the URL and named credential before connecting", () => {
+  for (const command of ["chat", "run"]) {
+    const secret = aex(command, "https://user:secret@example.org/").stderr;
+    expect(secret).toContain("without credentials");
+    expect(secret).not.toContain("secret");
+    expect(
+      aex(
+        command,
+        "https://example.org",
+        "--token-env",
+        "MISSING_PORTAL_TEST_TOKEN",
+      ).stderr,
+    ).toContain("Set MISSING_PORTAL_TEST_TOKEN");
+    expect(
+      aex(command, "http://example.org", "--token-env", "MY_TOKEN").stderr,
+    ).toContain("requires HTTPS or a loopback agent");
+  }
+});
