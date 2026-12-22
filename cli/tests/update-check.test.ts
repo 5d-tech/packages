@@ -22,6 +22,8 @@ import {
 import {
   mkdir,
   mkdtemp,
+  open,
+  readdir,
   readFile,
   rm,
   symlink,
@@ -220,6 +222,25 @@ describe("how often npm is asked", () => {
     await writeFile(updateCheckPath(env), "{not json");
     expect(await run()).toBeUndefined();
     expect(await run(start + 1)).toContain("0.1.7");
+  });
+
+  // Another aex may be reading while this one saves.
+  test("a save replaces the cache file without rewriting it in place", async () => {
+    await run();
+    const path = updateCheckPath(env);
+    const before = await readFile(path, "utf8");
+    const reader = await open(path);
+    try {
+      await run(start + DAY);
+      expect(await reader.readFile("utf8")).toBe(before);
+    } finally {
+      await reader.close();
+    }
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      checkedAt: start + DAY,
+      latest: "0.1.7",
+    });
+    expect(await readdir(dirname(path))).toEqual(["update-check.json"]);
   });
 
   test("a cache folder that cannot be written is silent", async () => {

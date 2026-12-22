@@ -5,7 +5,7 @@
 // sends no login, has a deadline, and every failure is silent.
 
 import { Resolver } from "node:dns";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
 import { homedir } from "node:os";
@@ -89,7 +89,9 @@ async function save(
   latest: string | undefined,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify({ checkedAt, latest })}\n`);
+  const tempPath = `${path}.tmp-${crypto.randomUUID()}`;
+  await writeFile(tempPath, `${JSON.stringify({ checkedAt, latest })}\n`);
+  await rename(tempPath, path);
 }
 
 /**
