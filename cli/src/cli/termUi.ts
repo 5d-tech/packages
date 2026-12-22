@@ -412,14 +412,16 @@ export function errorHint(message: string): string | undefined {
   return undefined;
 }
 
-/** Formats a CLI command error message with subtle color and an optional hint. */
+/** Formats a CLI command error message with subtle color and an optional hint.
+ * `hintOverride` replaces the hint read from the message. */
 export function formatCliError(
   command: string,
   message: string,
   stream: { isTTY?: boolean } = process.stderr,
+  hintOverride?: string,
 ): string {
   const prefix = style.red(`${command} failed:`, stream);
-  const hint = errorHint(message);
+  const hint = hintOverride ?? errorHint(message);
   return hint
     ? `${prefix} ${message}\n${style.dim(`hint: ${hint}`, stream)}`
     : `${prefix} ${message}`;

@@ -308,6 +308,46 @@ async function expectChatConversation(
   console.log(`✓ ${step}`);
 }
 
+/** A token the agent refuses must end the run with the agent's own hint. */
+async function expectRefusedToken(url: string, cwd: string): Promise<void> {
+  const step = "run names the token variable an agent refused";
+  let screen = "";
+  const decoder = new TextDecoder();
+  const proc = Bun.spawn(
+    ["node", bundle, "run", url, "--token-env", "SMOKE_PORTAL_TOKEN"],
+    {
+      cwd,
+      env: {
+        ...process.env,
+        XDG_CONFIG_HOME: join(cwd, "xdg"),
+        SMOKE_PORTAL_TOKEN: "wrong-token",
+      },
+      terminal: {
+        cols: 80,
+        rows: 24,
+        data(_terminal, data) {
+          screen += decoder.decode(data, { stream: true });
+        },
+      },
+    },
+  );
+  const timer = setTimeout(() => proc.kill("SIGKILL"), CHAT_READY_TIMEOUT_MS);
+  const code = await proc.exited;
+  clearTimeout(timer);
+  proc.terminal?.close();
+  const text = stripVTControlCharacters(screen);
+  if (
+    code !== 1 ||
+    !text.includes(
+      "hint: The agent refused the token in SMOKE_PORTAL_TOKEN. Check that it is current and meant for this agent.",
+    ) ||
+    text.includes("aex login") ||
+    text.includes("wrong-token")
+  )
+    fail(step, `exit ${code}\n${text}`);
+  console.log(`✓ ${step}`);
+}
+
 const build = Bun.spawnSync(["bun", join(cliDir, "scripts", "build.ts")], {
   cwd: cliDir,
   stdout: "inherit",
@@ -898,6 +938,10 @@ try {
       ],
       workDir,
       "\x1b[99;5u",
+    );
+    await expectRefusedToken(
+      `http://localhost:${protectedAgent.port}/portal.v1/`,
+      workDir,
     );
   } finally {
     protectedAgent.stop(true);

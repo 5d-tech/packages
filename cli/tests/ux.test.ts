@@ -5,6 +5,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PortalError } from "@portal-protocol/core/v1";
+import { agentRefusalHint } from "../src/cli/chatCommand";
 import {
   generateCompletionScript,
   parseCompletionShell,
@@ -114,6 +116,42 @@ test("errorHint and formatCliError add actionable next-step guidance", () => {
   });
   expect(formatted).toContain("run failed: not logged in");
   expect(formatted).toContain("hint: Run `aex login`");
+});
+
+/** The line under the failure that `chat <url>` and `run <url>` print. */
+function refusalLine(status: number, tokenEnv?: string): string | undefined {
+  const error = new PortalError(status, "http-error", `${status} Refused`);
+  const hint = agentRefusalHint(error, tokenEnv);
+  return formatCliError("chat", error.message, { isTTY: false }, hint).split(
+    "\n",
+  )[1];
+}
+
+test("a 401 from an agent URL without --token-env says how to pass one", () => {
+  expect(refusalLine(401)).toBe(
+    "hint: This agent refused the connection. If it gave you a bearer token, put it in an environment variable and pass its name with `--token-env <name>`.",
+  );
+});
+
+test("a 401 with --token-env names the variable that was refused", () => {
+  expect(refusalLine(401, "AGENT_TOKEN")).toBe(
+    "hint: The agent refused the token in AGENT_TOKEN. Check that it is current and meant for this agent.",
+  );
+});
+
+test("a 403 from an agent URL says to check what the caller can access", () => {
+  expect(refusalLine(403)).toBe(
+    "hint: The agent does not allow this request. Check what your token or sign-in can access.",
+  );
+});
+
+test("other errors keep their ordinary hint", () => {
+  expect(refusalLine(500)).toBeUndefined();
+  const error = new Error("401 Unauthorized");
+  const hint = agentRefusalHint(error);
+  expect(
+    formatCliError("run", error.message, { isTTY: false }, hint),
+  ).toContain("hint: Run `aex login`");
 });
 
 test("chooseRunSession uses io.pick when available on a TTY", async () => {
