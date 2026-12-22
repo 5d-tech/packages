@@ -702,3 +702,35 @@ test("a plain onEvent handler gets durable events only and a transient one gets 
   expect(plain).toEqual(["custom", "b:custom", "custom", "b:custom"]);
   expect(transient).toEqual(["custom", "textDelta", "custom"]);
 });
+
+test("microphone samples reach only the visible live generation", () => {
+  const { scene, host } = mountBootstrap();
+  const seen: unknown[] = [];
+  scene.onMicrophone((samples, rate) => seen.push([samples, rate]));
+  const chunk = {
+    v: 1,
+    type: "microphone",
+    generation,
+    samples: new Float32Array([0.25]),
+    sampleRate: 48000,
+  } as const;
+  const live = {
+    v: 1,
+    type: "status",
+    generation,
+    mode: "live",
+    visible: true,
+    busy: false,
+  } as const;
+  host(chunk);
+  host(live);
+  host({ ...chunk, generation: "other" });
+  host(chunk);
+  host({ ...chunk, samples: null, sampleRate: 0 });
+  host({ ...live, visible: false });
+  host(chunk);
+  expect(seen).toEqual([
+    [chunk.samples, 48000],
+    [null, 0],
+  ]);
+});

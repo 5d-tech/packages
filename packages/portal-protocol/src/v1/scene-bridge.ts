@@ -144,6 +144,13 @@ export type HostToScene =
       path: string;
       replay: boolean;
     }
+  | {
+      v: 1;
+      type: "microphone";
+      generation: string;
+      samples: Float32Array | null;
+      sampleRate: number;
+    }
   | { v: 1; type: "replayEnd"; generation: string }
   | {
       v: 1;
@@ -445,6 +452,10 @@ export interface SceneWindowApi {
   ): void;
   /** `fn({ path }, replay)` for each removal under the declared prefixes. */
   onFileRemoved(fn: (file: { path: string }, replay: boolean) => void): void;
+  /** Live mono PCM in Hz. Capture ends with (null, 0). */
+  onMicrophone(
+    fn: (samples: Float32Array | null, sampleRate: number) => void,
+  ): void;
   /** `fn(status)` whenever the mode, busy state, or visibility changes. */
   onStatus(fn: (status: SceneStatus) => void): void;
   /** The current host context, a frozen snapshot: zero insets before `init`,
@@ -544,7 +555,7 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
   let visible = true;
   let initialized = false;
   let hostContext;
-  const handlers = { init: [], event: [], status: [], fileAdded: [], fileRemoved: [], hostContext: [] };
+  const handlers = { microphone: [], init: [], event: [], status: [], fileAdded: [], fileRemoved: [], hostContext: [] };
   const sides = ["top", "right", "bottom", "left"];
   const side = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
   const readInsets = (value) => {
@@ -566,6 +577,7 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
   const requests = new Map();
   const fail = (code) => Promise.reject(new Error(code));
   const api = Object.freeze({
+    onMicrophone(handler) { handlers.microphone.push(handler); },
     onInit(handler) { handlers.init.push(handler); },
     onEvent(handler, options) { handlers.event.push({ handler, transient: Boolean(options) && options.transient === true }); },
     onFileAdded(handler) { handlers.fileAdded.push(handler); },
@@ -676,6 +688,9 @@ export const SCENE_BOOTSTRAP_SOURCE = `(() => {
     if (data.type === "event") for (const h of handlers.event) if (h.transient || data.event.sequence !== undefined) h.handler(data.event, data.replay);
     if (data.type === "fileAdded") for (const h of handlers.fileAdded) h({ path: data.path, sha256: data.sha256, size: data.size, mimeType: data.mimeType }, data.replay);
     if (data.type === "fileRemoved") for (const h of handlers.fileRemoved) h({ path: data.path }, data.replay);
+    if (data.type === "microphone" && mode === "live" && visible) {
+      for (const h of handlers.microphone) h(data.samples, data.sampleRate);
+    }
     if (data.type === "status") {
       mode = data.mode;
       busy = data.busy;
