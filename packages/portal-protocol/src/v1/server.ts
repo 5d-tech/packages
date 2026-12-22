@@ -1913,8 +1913,12 @@ export class AgentServer {
     if (block.toolCallId !== undefined) event.toolCallId = block.toolCallId;
     if (block.toolName !== undefined) event.toolName = block.toolName;
     if (input.result !== undefined) {
-      event.result = structuredClone(input.result);
-      if (!isEmittable({ sessionId, sequence: 1, payload: event })) {
+      event.result = input.result;
+      if (isEmittable({ sessionId, sequence: 1, payload: event })) {
+        // A copy of what goes on the wire: `structuredClone` would throw on a
+        // value that JSON leaves out, such as a function.
+        event.result = JSON.parse(JSON.stringify(input.result));
+      } else {
         // The work behind the block is done, so its close must not fail: a
         // caller that catches the error would leave the block open for good.
         console.error(
@@ -4918,10 +4922,16 @@ export class InvalidEventError extends Error {
  * Whether a client can read this durable event: it parses as the JSON that goes
  * on the wire. Types do not ensure this, since a tool's result is often a cast.
  * It meets the stored-log limits here; scene output has met the stricter new
- * ones before this.
+ * ones before this. False too for a value JSON cannot hold (a cycle, a BigInt).
  */
 function isEmittable(event: AgentEvent): boolean {
-  const wire = parseJsonText(JSON.stringify(event));
+  let text: string;
+  try {
+    text = JSON.stringify(event);
+  } catch {
+    return false;
+  }
+  const wire = parseJsonText(text);
   return (
     wire !== undefined && parseAgentEvent(wire, { stored: true }) !== undefined
   );

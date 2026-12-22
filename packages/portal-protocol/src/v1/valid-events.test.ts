@@ -14,6 +14,13 @@ import {
 import { type AgentEvent, contentText, textBlock } from "./types.ts";
 import { parseAgentEvent, parseJsonText } from "./wire.ts";
 
+/** An object that JSON cannot hold: it contains itself. */
+function cycle() {
+  const value = JSON.parse("{}");
+  value.self = value;
+  return value;
+}
+
 /** Sends one prompt and returns its `turnEnd`. */
 async function prompt(
   session: AgentSession,
@@ -150,10 +157,11 @@ describe("an event that is not valid Portal is not written", () => {
     ).toMatchObject({ content: [{ type: "text", text: "streamed" }] });
   });
 
-  test("a bad turn result still ends the turn, as an error", async () => {
-    const seen = await turnThenGoodTurn(async () =>
-      JSON.parse('{"usage":"many"}'),
-    );
+  test.each([
+    ["usage that is text", () => JSON.parse('{"usage":"many"}')],
+    ["usage with a cycle", () => ({ usage: cycle() })],
+  ])("a bad turn result (%s) still ends the turn, as an error", async (_name, result) => {
+    const seen = await turnThenGoodTurn(async () => result());
     expect(seen.end).toMatchObject({
       stopReason: "error",
       error: { code: "turn-failed" },
@@ -161,7 +169,20 @@ describe("an event that is not valid Portal is not written", () => {
     expect(seen.next).toMatchObject({ stopReason: "endTurn" });
   });
 
-  test.each([
+  test("unblock keeps a good result, without what JSON leaves out", async () => {
+    const result = JSON.parse('{"output":{"text":"sent"}}');
+    result.output.toolkit = () => {};
+    const seen = await turnThenGoodTurn(async (ctx) => {
+      ctx.block("b1", "approval");
+      ctx.unblock("b1", "completed", result);
+      return undefined;
+    });
+    expect(
+      seen.log.find(({ payload }) => payload.type === "unblocked")?.payload,
+    ).toMatchObject({ result: { output: { text: "sent" } } });
+  });
+
+  test.each<[name: string, result: string | undefined]>([
     ["text", '"sent"'],
     ["null", "null"],
     ["output that is text", '{"output":"sent"}'],
@@ -169,13 +190,18 @@ describe("an event that is not valid Portal is not written", () => {
     ["content that is not a list", '{"content":"sent"}'],
     ["a resource with no uri", '{"content":[{"type":"resource"}]}'],
     ["isError that is text", '{"isError":"no"}'],
+    ["a cycle", undefined],
   ])("unblock with a bad result (%s) closes the block without it", async (_name, result) => {
     // Quiet: the server logs the refused result.
     const logged = spyOn(console, "error").mockImplementation(() => {});
     try {
       const seen = await turnThenGoodTurn(async (ctx) => {
         ctx.toolCall("send_mail", {}).block("b1", "approval");
-        ctx.unblock("b1", "completed", JSON.parse(result));
+        ctx.unblock(
+          "b1",
+          "completed",
+          result === undefined ? { output: cycle() } : JSON.parse(result),
+        );
         return undefined;
       });
       expect(seen.openBlocks).toEqual([]);
