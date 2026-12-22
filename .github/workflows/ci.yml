@@ -1,10 +1,9 @@
 # CI for the SDK packages: lint, typecheck, tests, and a check that every
 # package packs for npm and imports under Node.
 #
-# The tests run the conformance vectors from the protocols repository, which is
-# a submodule at vendor/protocols. The checkout uses PROTOCOLS_READ_TOKEN when
-# it is set, and the workflow's own token when it is not (a pull request from
-# a fork gets no secrets).
+# The tests run the conformance vectors from the protocols repository, cloned
+# beside this one: on the branch with the same name as this build's if protocols
+# has one, otherwise on main (scripts/clone-sibling.sh).
 name: CI
 
 on:
@@ -26,9 +25,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          submodules: true
-          token: ${{ secrets.PROTOCOLS_READ_TOKEN || github.token }}
+
+      - name: Clone protocols beside packages
+        # The tests read the conformance vectors from it, through the
+        # vendor/protocols link that bun install makes.
+        run: scripts/clone-sibling.sh protocols
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6

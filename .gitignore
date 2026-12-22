@@ -12,3 +12,6 @@ cli/tests/.scaffold-*/
 
 # The kit build's work folder; a failed --release build leaves it for inspection.
 kit/release/.work/
+
+# A link to a protocols checkout (scripts/link-protocols.ts).
+/vendor/protocols

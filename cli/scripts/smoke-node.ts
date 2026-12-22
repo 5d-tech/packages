@@ -416,8 +416,8 @@ try {
     jsonReport(workDir, ["scenes", "install", "--dry-run"]),
     { browser: "chromium" },
   );
-  // The build has no skill when vendor/protocols is not checked out (a git
-  // subtree of this repository keeps that folder empty).
+  // The build has no skill when vendor/protocols is missing (a copy of this
+  // repository in another one may not have it).
   if (existsSync(join(cliDir, "dist/skills/build-agent/SKILL.md"))) {
     // dist/aex.mjs is not in a kit, so the skill is the npm copy even when
     // AEX_HOME names a folder (here one with a kit's layout).

@@ -19,7 +19,7 @@ export interface SkillsReport {
   links: { path: string; action: SkillLinkAction; note?: string }[];
 }
 
-/** The npm copy: beside `dist/aex.mjs`, or the submodule when run from source. */
+/** The npm copy: beside `dist/aex.mjs`, or vendor/protocols when run from source. */
 const npmSkill = fileURLToPath(
   new URL(
     import.meta.url.endsWith(".ts")

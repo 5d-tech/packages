@@ -2,28 +2,22 @@
 
 ## Setup
 
-Install Bun 1.3 or later and Node 22 or later. Clone with the submodule,
+Install Bun 1.3 or later and Node 22 or later. Clone the
+[protocols repository](https://github.com/5d-tech/protocols) beside this one,
 then install at the repository root:
 
 ```sh
-git submodule update --init
+git clone https://github.com/5d-tech/protocols.git ../protocols
 bun install
 ```
 
-`vendor/protocols` is the
-[protocols repository](https://github.com/5d-tech/protocols), pinned to a
-commit; the tests read the conformance vectors from it. What each folder
-holds is in [AGENTS.md](AGENTS.md).
+`bun install` links `vendor/protocols` to `../protocols` (or to `PROTOCOLS`,
+if you set it); the tests read the conformance vectors from it. What each
+folder holds is in [AGENTS.md](AGENTS.md).
 
-The submodule's URL is relative (`../protocols.git`), so in a clone of a
-fork it points at a `protocols` repository beside the fork. If you have not
-forked protocols too, point it at the original before the update:
-
-```sh
-git submodule init
-git config submodule.vendor/protocols.url https://github.com/5d-tech/protocols.git
-git submodule update
-```
+A change that needs a spec change too goes in both repositories, on branches
+with the same name: CI clones protocols on that branch, so it tests the two
+together.
 
 ## Before you open a pull request
 

@@ -40,7 +40,8 @@ the matching Chromium browser.
 
 To work on `aex` and the SDKs, build from a clone of
 [5d-tech/packages](https://github.com/5d-tech/packages): run
-`git submodule update --init` and `bun install` at the repository root, then
+`bun install` at the repository root, with
+[5d-tech/protocols](https://github.com/5d-tech/protocols) cloned beside it, then
 `cli/scripts/build.sh`, which builds `cli/dist/aex.mjs` and links it to
 `~/.local/bin/aex`. The aex kit is deprecated: see
 [Moving from the kit to npm](#moving-from-the-kit-to-npm).

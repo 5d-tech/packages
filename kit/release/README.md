@@ -1,11 +1,10 @@
 # kit/release
 
-The released aex kit, checked in so that a host that vendors this repository
-can serve it: `aex-kit.zip`, and `VERSION`, the commit it was built from.
+The aex kit is deprecated and its zip is no longer checked in. `VERSION` is the
+commit the last released kit was built from.
 
-The kit takes its specs, guides and skills from the `vendor/protocols`
-submodule, so initialise it first (`git submodule update --init`). Make a
-release from a clean tree, then commit both files:
+The kit takes its specs, guides and skills from `vendor/protocols`, a link to a
+protocols checkout beside this repository. To build one from a clean tree:
 
 ```sh
 bun kit/make-kit.ts --release

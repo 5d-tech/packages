@@ -57,14 +57,14 @@ test("a kit is the source when there is one", async () => {
   for (const path of dests()) expect(await readlink(path)).toBe(report.source);
 });
 
-// From source the npm copy is the submodule's, which a git subtree of this
-// repository leaves empty.
-const submoduleSkill = join(
+// From source the npm copy is vendor/protocols's, which a copy of this
+// repository in another one may not have.
+const sourceSkill = join(
   import.meta.dir,
   "../../vendor/protocols/.agents/skills/build-agent/SKILL.md",
 );
 
-test.skipIf(!existsSync(submoduleSkill))(
+test.skipIf(!existsSync(sourceSkill))(
   "without a kit the npm copy is the source",
   async () => {
     const report = await installSkills({ home, entry: npmEntry });
@@ -110,7 +110,7 @@ test("--dry-run reports and changes nothing", async () => {
   expect(await lstat(join(home, ".agents")).catch(() => null)).toBeNull();
 });
 
-test.skipIf(!existsSync(submoduleSkill))(
+test.skipIf(!existsSync(sourceSkill))(
   "an npm aex ignores a kit named by AEX_HOME",
   async () => {
     const previous = process.env.AEX_HOME;

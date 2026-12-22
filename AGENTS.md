@@ -25,24 +25,22 @@ the protocols repository. The comment at the top of `kit/make-kit.ts` lists
 what goes in.
 `tools/terminal-scene` is the scene renderer that `aex` builds in.
 
-## The specs are in a submodule
+## The specs are in the protocols repository beside this one
 
-`vendor/protocols` is the protocols repository, pinned to a commit. The
-tests read the conformance vectors from there, so the SDK is tested against
-the spec it claims. After cloning, run:
+This repository expects a checkout of
+[5d-tech/protocols](https://github.com/5d-tech/protocols) beside it, at
+`../protocols`, or wherever `PROTOCOLS` points. `bun install` links
+`vendor/protocols` to it (`scripts/link-protocols.ts`). The tests read the
+conformance vectors from there, so the SDK is tested against the spec it
+claims. There is no pin: CI clones protocols on the branch with the same name
+as the pull request's if one exists, otherwise `main`
+(`scripts/clone-sibling.sh`).
 
-```
-git submodule update --init
-```
+A wire or format change is made in both repositories on branches with the same
+name, so CI tests them together. The protocols pull request merges first (spec
+and vectors together), then this one.
 
-A wire or format change lands in protocols first (spec and vectors
-together). Then a change here moves the pin and implements it:
-
-```
-git -C vendor/protocols fetch && git -C vendor/protocols checkout <commit>
-```
-
-Never edit files under `vendor/`.
+Never edit files under `vendor/`: they are the protocols checkout.
 
 ## Commands and checks
 
@@ -59,7 +57,7 @@ bun kit/make-kit.ts   # builds the aex kit
 
 Run `bun run smoke:node` when you change `cli/` or a package `aex` bundles.
 CI runs it. `bun kit/make-kit.ts` takes the specs, docs and skills from
-`vendor/protocols`, so initialise the submodule first.
+`vendor/protocols`, so clone protocols beside this repository first.
 
 **Done means** `format`, `typecheck` and `test` pass. Say which checks you
 ran.
