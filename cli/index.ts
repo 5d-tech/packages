@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { Command, type Help, Option } from "commander";
 import { openBrowser, runLogin, runLogout, runWhoami } from "./src/cli/auth";
 import { isRemoteUrl } from "./src/cli/bundleSource";
-import { portalBearer, runChat } from "./src/cli/chatCommand";
+import { agentRefusalHint, portalBearer, runChat } from "./src/cli/chatCommand";
 import { exportMaxBytes } from "./src/cli/chatExport";
 import type { SceneRendererMode } from "./src/cli/chatScenes";
 import { checkSummaryLines, runCheck } from "./src/cli/check";
@@ -63,7 +63,7 @@ import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
-const CLI_VERSION = "0.1.6";
+const CLI_VERSION = "0.1.7";
 
 // Commander handles help and version before normal action options are available.
 const jsonMeta = process.argv.slice(2).includes("--json");
@@ -156,7 +156,10 @@ program
       // keep the aborted SSE socket alive until the server sends again.
       process.exit(0);
     } catch (err) {
-      console.error(formatCliError("chat", cliErrorMessage(err)));
+      const hint = agentRefusalHint(err, opts.tokenEnv);
+      console.error(
+        formatCliError("chat", cliErrorMessage(err), process.stderr, hint),
+      );
       process.exit(1);
     }
   });
@@ -454,7 +457,12 @@ program
       }
       process.exit(0);
     } catch (err) {
-      console.error(formatCliError("run", cliErrorMessage(err)));
+      const hint = isRemoteUrl(agent)
+        ? agentRefusalHint(err, opts.tokenEnv)
+        : undefined;
+      console.error(
+        formatCliError("run", cliErrorMessage(err), process.stderr, hint),
+      );
       process.exit(1);
     }
   });

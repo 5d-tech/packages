@@ -133,7 +133,9 @@ export async function startLoopbackReceiver(
 
   const server = createServer((req, res) => {
     const origin = `http://127.0.0.1:${req.socket.localPort}`;
-    const url = URL.parse(req.url ?? "/", origin);
+    const url = URL.canParse(req.url ?? "/", origin)
+      ? new URL(req.url ?? "/", origin)
+      : null;
     if (
       req.method !== "GET" ||
       req.headers.host !== url?.host ||

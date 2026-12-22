@@ -14,7 +14,7 @@
     },
     "cli": {
       "name": "@5d-tech/aex-cli",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "bin": {
         "aex": "./dist/aex.mjs",
       },

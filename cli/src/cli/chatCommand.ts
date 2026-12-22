@@ -5,6 +5,7 @@
 // place that knows both. The UI module is imported on demand, so commands
 // that never draw a screen do not load React and the TUI library at startup.
 
+import { PortalError } from "@portal-protocol/core/v1";
 import type { ApprovalFeed } from "./approvalPoller";
 import { openBrowser } from "./auth";
 import {
@@ -100,6 +101,25 @@ export function portalBearer(
   if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token))
     throw new Error(`Invalid Portal bearer token in ${tokenEnv}`);
   return token;
+}
+
+/**
+ * The hint for an agent URL that refused the connection (401 or 403), where
+ * signing in to the platform does not help. `tokenEnv` is the variable's name,
+ * never the token. Other errors keep the hint `errorHint` gives.
+ */
+export function agentRefusalHint(
+  cause: unknown,
+  tokenEnv?: string,
+): string | undefined {
+  if (!(cause instanceof PortalError)) return undefined;
+  if (cause.status === 401)
+    return tokenEnv === undefined
+      ? "This agent refused the connection. Sign in when the chat asks, or put a bearer token in an environment variable and pass its name with `--token-env <name>`."
+      : `The agent refused the token in ${tokenEnv}. Check that it is current and meant for this agent.`;
+  if (cause.status === 403)
+    return "The agent does not allow this request. Check what your token or sign-in can access.";
+  return undefined;
 }
 
 /** Builds the session controller for one chat, with a client per agent URL.

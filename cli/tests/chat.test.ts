@@ -21,6 +21,7 @@ import {
   isPrintableInputSequence,
   normalizeAgentUrl,
   PortalDebugClient,
+  parseAgentUrl,
   renderPromptPlaceholder,
   TurnText,
 } from "../src/cli/chat";
@@ -915,6 +916,21 @@ test("agent URLs cannot hide Portal paths in a query or fragment", () => {
     "file:///tmp/agent",
   ])
     expect(() => normalizeAgentUrl(url)).toThrow("Portal URL");
+});
+
+// Node 22.0.0, which `engines.node` allows, has no `URL.parse`.
+test("agent URLs parse on a runtime without URL.parse", () => {
+  const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+  if (!parse) throw new Error("this runtime has no URL.parse to remove");
+  Reflect.deleteProperty(URL, "parse");
+  try {
+    expect(parseAgentUrl("http://localhost:8082/debug").href).toBe(
+      "http://localhost:8082/debug",
+    );
+    expect(() => parseAgentUrl("not a url")).toThrow("Portal URL");
+  } finally {
+    Object.defineProperty(URL, "parse", parse);
+  }
 });
 
 test("a bearer-protected agent cannot redirect the token to another path", async () => {
