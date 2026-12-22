@@ -72,18 +72,6 @@ this workspace, and `aex init` and `aex sdk update` write the SDK versions
 from each package's own `package.json`, so `aex` and the SDKs release
 together. Consumers (the agents) then bump their pins.
 
-## This repository is public
-
-Anyone can read everything pushed here: code, comments, docs and tests, and
-also branch names, commit messages, pull request titles and descriptions, and
-review replies. Deleting something later doesn't take it back.
-
-- Don't name private repositories, their paths or their code.
-- Don't use internal ticket numbers (Linear issue IDs) or links to internal
-  trackers, chat or documents, in a branch name either.
-- Describe a change by what it does in this repository. When it was made for a
-  private project, leave that reason out.
-
 ## Conventions
 
 - **`aex` runs under Node.** Code in `cli/src` and `cli/index.ts` uses
