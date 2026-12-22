@@ -115,7 +115,7 @@ export function agentRefusalHint(
   if (!(cause instanceof PortalError)) return undefined;
   if (cause.status === 401)
     return tokenEnv === undefined
-      ? "This agent refused the connection. If it gave you a bearer token, put it in an environment variable and pass its name with `--token-env <name>`."
+      ? "This agent refused the connection. Sign in when the chat asks, or put a bearer token in an environment variable and pass its name with `--token-env <name>`."
       : `The agent refused the token in ${tokenEnv}. Check that it is current and meant for this agent.`;
   if (cause.status === 403)
     return "The agent does not allow this request. Check what your token or sign-in can access.";

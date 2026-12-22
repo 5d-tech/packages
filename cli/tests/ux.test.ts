@@ -129,7 +129,7 @@ function refusalLine(status: number, tokenEnv?: string): string | undefined {
 
 test("a 401 from an agent URL without --token-env says how to pass one", () => {
   expect(refusalLine(401)).toBe(
-    "hint: This agent refused the connection. If it gave you a bearer token, put it in an environment variable and pass its name with `--token-env <name>`.",
+    "hint: This agent refused the connection. Sign in when the chat asks, or put a bearer token in an environment variable and pass its name with `--token-env <name>`.",
   );
 });
 
