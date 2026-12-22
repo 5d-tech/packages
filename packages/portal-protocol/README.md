@@ -209,6 +209,16 @@ List `blocks` in `features` when the agent emits them.
   result? })` closes it.
 - `onRecheck` is called for each accepted `recheck`; `server.openBlocks`
   lists the open blocks.
+- A `result` that is not a valid `BlockResult` is left out of the
+  `unblocked` event, and the server logs it. The block still closes.
+
+### Invalid events
+
+The server checks each durable event before it writes it. When the agent's
+code emits one that is not valid Portal (a tool output that is text, for
+example), the call throws `InvalidEventError` and nothing is written, so a
+client never gets an event it cannot read. If the turn does not catch it, the
+turn ends with `stopReason: "error"`.
 
 ### Authentication
 
