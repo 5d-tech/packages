@@ -195,6 +195,25 @@ describe("startLoopbackReceiver", () => {
     }
   });
 
+  // Node 22.0.0, which `engines.node` allows, has no `URL.parse`.
+  test("takes the redirect on a runtime without URL.parse", async () => {
+    const parse = Object.getOwnPropertyDescriptor(URL, "parse");
+    if (!parse) throw new Error("this runtime has no URL.parse to remove");
+    Reflect.deleteProperty(URL, "parse");
+    let receiver: Awaited<ReturnType<typeof startLoopbackReceiver>> | undefined;
+    try {
+      receiver = await startLoopbackReceiver("st-4");
+      const ok = await fetch(`${receiver.redirectUri}?code=good&state=st-4`, {
+        signal: AbortSignal.timeout(2_000),
+      });
+      expect(ok.status).toBe(200);
+      expect(await receiver.code).toBe("good");
+    } finally {
+      Object.defineProperty(URL, "parse", parse);
+      receiver?.close();
+    }
+  });
+
   test("an error redirect rejects with the reason", async () => {
     const receiver = await startLoopbackReceiver("st-2");
     try {

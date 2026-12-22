@@ -1138,7 +1138,7 @@ export class ChatSessionController {
 
 /** Validate the agent address before displaying it or appending Portal paths. */
 export function parseAgentUrl(url: string): URL {
-  const parsed = URL.parse(url);
+  const parsed = URL.canParse(url) ? new URL(url) : null;
   if (
     !parsed ||
     !["https:", "http:"].includes(parsed.protocol) ||
