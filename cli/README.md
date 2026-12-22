@@ -712,11 +712,6 @@ live in `config.json`.
 
 `aex config set` rejects a value it can't use, such as an unknown renderer.
 
-Earlier versions used `~/.config/silver`. The first time `aex` reads its
-configuration and `~/.config/aex` does not exist, it copies `config.json`
-and `credentials/*.json` from `~/.config/silver`, so you stay signed in. It
-does not delete the old directory.
-
 ### `aex publish <dir-or-bundle>`
 
 Publishes an agent to an index. `aex publish` packs a directory first, and
