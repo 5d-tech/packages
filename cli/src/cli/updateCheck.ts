@@ -4,13 +4,14 @@
 // start of the command, and the next command shows the result. The request
 // sends no login, has a deadline, and every failure is silent.
 
-import { mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { parseJsonObjectText } from "@portal-protocol/core/v1";
 import { jsonNumber, jsonString } from "./json";
+import { isQuietCommand } from "./kitNotice";
 import { NPM_UPDATE_COMMAND } from "./upgrade";
 
 /** How long one answer from npm stays fresh: a day. */
@@ -20,9 +21,6 @@ const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 1000;
 
 const LATEST_URL = "https://registry.npmjs.org/@5d-tech%2Faex-cli/latest";
-
-/** `upgrade` makes no request, and a shell reads what `completion` prints. */
-const QUIET_COMMANDS = new Set(["upgrade", "completion"]);
 
 /** What `checkForUpdate` looks at; the defaults are this process and npm. */
 export interface UpdateCheckOptions {
@@ -37,7 +35,7 @@ export interface UpdateCheckOptions {
 
 /** The cache file of the last check. */
 export function updateCheckPath(
-  env: Readonly<Record<string, string | undefined>> = process.env,
+  env: Readonly<Record<string, string | undefined>>,
 ): string {
   const cacheHome = env.XDG_CACHE_HOME?.trim() || join(homedir(), ".cache");
   return join(cacheHome, "aex", "update-check.json");
@@ -45,10 +43,8 @@ export function updateCheckPath(
 
 /** True when `latest` is a later MAJOR.MINOR.PATCH than `installed`. */
 function isNewer(latest: string, installed: string): boolean {
-  const release = /^\d+\.\d+\.\d+$/;
   return (
-    release.test(latest) &&
-    release.test(installed) &&
+    /^\d+\.\d+\.\d+$/.test(latest) &&
     latest.localeCompare(installed, "en", { numeric: true }) > 0
   );
 }
@@ -76,9 +72,7 @@ async function save(
   latest: string | undefined,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  const temp = `${path}.tmp-${crypto.randomUUID()}`;
-  await writeFile(temp, `${JSON.stringify({ checkedAt, latest })}\n`);
-  await rename(temp, path);
+  await writeFile(path, `${JSON.stringify({ checkedAt, latest })}\n`);
 }
 
 /**
@@ -98,12 +92,11 @@ export async function checkForUpdate(
     now = Date.now,
     url = LATEST_URL,
   } = options;
-  const command = args.find((arg) => !arg.startsWith("-"));
   if (
     !stderrIsTerminal ||
     env.CI ||
     env.AEX_NO_UPDATE_CHECK ||
-    (command !== undefined && QUIET_COMMANDS.has(command))
+    isQuietCommand(args)
   )
     return {};
   // The bin is a link, and a clone or a kit is not an npm install.
@@ -116,12 +109,9 @@ export async function checkForUpdate(
     await readFile(path, "utf8").catch(() => ""),
   );
   const latest = jsonString(saved?.latest);
-  const checkedAt = jsonNumber(saved?.checkedAt);
   const time = now();
-  const fresh =
-    checkedAt !== undefined &&
-    checkedAt <= time &&
-    time - checkedAt < UPDATE_CHECK_INTERVAL_MS;
+  const age = time - (jsonNumber(saved?.checkedAt) ?? 0);
+  const fresh = age >= 0 && age < UPDATE_CHECK_INTERVAL_MS;
   return {
     notice:
       latest && isNewer(latest, version)

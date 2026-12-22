@@ -1267,7 +1267,8 @@ if (kitNotice) console.error(kitNotice);
 
 // The newer-version line for an npm install (src/cli/updateCheck.ts). It also
 // prints before the command: `run` and `chat` end with `process.exit`.
-const { notice } = await checkForUpdate({ version: CLI_VERSION });
-if (notice) console.error(notice);
+// Nothing in the check may stop a command (with no home folder it throws).
+const update = await checkForUpdate({ version: CLI_VERSION }).catch(() => {});
+if (update?.notice) console.error(update.notice);
 
 program.parseAsync(process.argv);

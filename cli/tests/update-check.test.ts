@@ -5,7 +5,7 @@
 //
 // Accepts: a strictly newer saved version gives the line (compared as numbers),
 //   also when the saved answer is stale.
-// Silent: the same or an older version, no saved answer yet, a failed answer
+// Silent: a check that throws, the same or an older version, no saved answer yet, a failed answer
 //   (saved, not asked again that day), a server that hangs, a damaged cache, a
 //   cache folder that cannot be written.
 // Rejects, with no request: not an npm install, no terminal, CI,
@@ -191,6 +191,10 @@ describe("how often npm is asked", () => {
     expect(await run()).toBeUndefined();
     expect(await run(start + 1)).toBeUndefined();
     expect(asked.length).toBe(1);
+    // A failed request saves the time and no version.
+    expect(JSON.parse(await readFile(updateCheckPath(env), "utf8"))).toEqual({
+      checkedAt: start,
+    });
   });
 
   test("the check is not awaited before the command starts", async () => {
@@ -225,6 +229,40 @@ describe("how often npm is asked", () => {
   });
 });
 
+// A user id with no home folder: `homedir()` throws, and the check once took
+// the whole command down with it. The fixture stands in for such a system.
+test("a check that throws does not stop the command", async () => {
+  const entry = join(dir, "lib/node_modules/@5d-tech/aex-cli/dist/aex.mjs");
+  await writeFile(
+    entry,
+    `import { mock } from "bun:test";
+import * as os from "node:os";
+
+const real = { ...os };
+mock.module("node:os", () => ({
+  ...real,
+  homedir: () => {
+    throw new Error("no home folder");
+  },
+}));
+process.stderr.isTTY = true;
+await import(${JSON.stringify(join(import.meta.dir, "..", "index.ts"))});
+`,
+  );
+  const proc = Bun.spawn(["bun", entry, "--version"], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { PATH: process.env.PATH ?? "" },
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ stderr, code }).toEqual({ stderr: "", code: 0 });
+  expect(stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
+});
+
 describe("no line and no request", () => {
   test.each([
     ["no terminal", { stderrIsTerminal: false }, {}],
@@ -232,6 +270,7 @@ describe("no line and no request", () => {
     ["AEX_NO_UPDATE_CHECK", {}, { AEX_NO_UPDATE_CHECK: "1" }],
     ["upgrade", { args: ["upgrade"] }, {}],
     ["completion", { args: ["completion", "zsh"] }, {}],
+    ["an option first", { args: ["--json", "completion", "zsh"] }, {}],
   ])("%s", async (_, options, extra) => {
     // A saved newer version, which each case must also keep quiet.
     await run();
