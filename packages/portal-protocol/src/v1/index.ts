@@ -253,6 +253,7 @@ export {
   type CustomTurnContext,
   checkpointSourceDigest,
   createAgentServer,
+  InvalidEventError,
   type MessageHandle,
   type OnRecheck,
   type OnSceneRejected,

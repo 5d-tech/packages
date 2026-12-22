@@ -1912,8 +1912,24 @@ export class AgentServer {
     };
     if (block.toolCallId !== undefined) event.toolCallId = block.toolCallId;
     if (block.toolName !== undefined) event.toolName = block.toolName;
-    if (input.result !== undefined)
+    if (input.result !== undefined) {
       event.result = structuredClone(input.result);
+      if (!isEmittable({ sessionId, sequence: 1, payload: event })) {
+        // The work behind the block is done, so its close must not fail: a
+        // caller that catches the error would leave the block open for good.
+        console.error(
+          `portal: session ${sessionId}: unblock got a result that is not a valid BlockResult; the block closes without it`,
+        );
+        event.result = {
+          content: [
+            {
+              type: "text",
+              text: "The result could not be read and was left out.",
+            },
+          ],
+        };
+      }
+    }
     return this.#emit(session, event, { sender: { kind: "agent" } });
   }
 
@@ -3773,8 +3789,11 @@ export class AgentServer {
       event.correlationId = opts.correlationId;
     if (opts.commandId !== undefined) event.commandId = opts.commandId;
     if (!opts.transient) {
-      session.lastSequence += 1;
-      event.sequence = session.lastSequence;
+      event.sequence = session.lastSequence + 1;
+      // Before the event takes its place in the log: a client that cannot read
+      // one durable event cannot read past it.
+      if (!isEmittable(event)) throw new InvalidEventError(payload.type);
+      session.lastSequence = event.sequence;
       session.log.push(event);
       applyBlockEvent(session.blocks, payload);
     }
@@ -4517,7 +4536,21 @@ export class AgentServer {
       if (outcome.error !== undefined) turnEnd.error = outcome.error;
       if (outcome.artifacts !== undefined)
         turnEnd.artifacts = outcome.artifacts;
-      this.#emit(session, turnEnd, { sender: agent });
+      this.#emit(
+        session,
+        isEmittable({ sessionId: session.id, sequence: 1, payload: turnEnd })
+          ? turnEnd
+          : {
+              type: "turnEnd",
+              turnId,
+              stopReason: "error",
+              error: {
+                code: "turn-failed",
+                message: "the agent returned an invalid turn result",
+              },
+            },
+        { sender: agent },
+      );
       const next = session.waiting.shift();
       if (next !== undefined) this.#startTurn(session, next);
     })();
@@ -4720,6 +4753,22 @@ export class AgentServer {
           end: (content?: ContentBlock[]) => {
             if (!active.openMessages.has(messageId)) return;
             this.#assertAttachments(session, content);
+            // Before the streamed text is taken: a message refused here stays
+            // open, and the end of the turn closes it with that text.
+            if (
+              content !== undefined &&
+              !isEmittable({
+                sessionId: session.id,
+                sequence: 1,
+                payload: {
+                  type: "messageEnd",
+                  turnId: active.turnId,
+                  messageId,
+                  content,
+                },
+              })
+            )
+              throw new InvalidEventError("messageEnd");
             active.openMessages.delete(messageId);
             const { text, thinking } = takeMessageBuffers(active, messageId);
             if (thinking.length > 0) {
@@ -4775,7 +4824,6 @@ export class AgentServer {
           complete: (output, content) => {
             if (!active.openToolCalls.has(toolCallId)) return;
             this.#assertAttachments(session, content);
-            active.openToolCalls.delete(toolCallId);
             const completed: ToolCallEvent = {
               ...base,
               status: "completed",
@@ -4784,9 +4832,12 @@ export class AgentServer {
             if (output !== undefined) completed.output = output;
             if (content !== undefined) completed.content = content;
             emit(completed);
+            // Last: a call whose end was refused stays open, and the end of
+            // the turn closes it.
+            active.openToolCalls.delete(toolCallId);
           },
           fail: (output) => {
-            if (!active.openToolCalls.delete(toolCallId)) return;
+            if (!active.openToolCalls.has(toolCallId)) return;
             const failed: ToolCallEvent = {
               ...base,
               status: "failed",
@@ -4795,6 +4846,7 @@ export class AgentServer {
             };
             if (output !== undefined) failed.output = output;
             emit(failed);
+            active.openToolCalls.delete(toolCallId);
           },
           block: (blockId, kind, payload) => {
             if (!active.openToolCalls.has(toolCallId))
@@ -4847,6 +4899,32 @@ interface BlockInput {
   toolCallId?: string;
   toolName?: string;
   payload: JsonObject | undefined;
+}
+
+/**
+ * Thrown to the agent's code when it emits a durable event that is not valid
+ * Portal. Nothing was written: the log and its next sequence are unchanged.
+ */
+export class InvalidEventError extends Error {
+  override readonly name = "InvalidEventError";
+
+  /** @param eventType The payload type of the refused event. */
+  constructor(readonly eventType: string) {
+    super(`the ${eventType} event is not a valid Portal event`);
+  }
+}
+
+/**
+ * Whether a client can read this durable event: it parses as the JSON that goes
+ * on the wire. Types do not ensure this, since a tool's result is often a cast.
+ * It meets the stored-log limits here; scene output has met the stricter new
+ * ones before this.
+ */
+function isEmittable(event: AgentEvent): boolean {
+  const wire = parseJsonText(JSON.stringify(event));
+  return (
+    wire !== undefined && parseAgentEvent(wire, { stored: true }) !== undefined
+  );
 }
 
 /** Convenience: build an AgentServer and return it. The handler is
