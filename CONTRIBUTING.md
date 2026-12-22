@@ -33,10 +33,15 @@ CI runs the same checks, with `bun run format:check` instead of
 
 ## Rules
 
+- **This repository is public.** Anyone can read what you push, including
+  branch names, commit messages and pull request text. Keep private
+  repository names, internal ticket numbers (Linear issue IDs) and internal
+  links out of all of them, and describe a change by what it does here.
 - **The spec comes first.** A wire or format change lands in
   [5d-tech/protocols](https://github.com/5d-tech/protocols), spec and
-  conformance vectors together. A change here then moves the
-  `vendor/protocols` pin and implements it.
+  conformance vectors together. A change here then implements it against
+  the protocols checkout beside this one, on a branch with the same name so
+  CI tests the two together.
 - **Never edit files under `vendor/`.**
 - **Folders have their own rules.** `cli/`, `kit/` and some packages have an
   `AGENTS.md` that adds to the root one.
