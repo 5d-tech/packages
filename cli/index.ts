@@ -63,7 +63,7 @@ import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
 /** The CLI's own version; `aex --version` adds the installed kit's. */
-const CLI_VERSION = "0.1.6";
+const CLI_VERSION = "0.1.7";
 
 // Commander handles help and version before normal action options are available.
 const jsonMeta = process.argv.slice(2).includes("--json");
