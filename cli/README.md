@@ -161,7 +161,8 @@ login sent; the next command shows the answer. It keeps the answer in
 `$XDG_CACHE_HOME/aex` (default `~/.cache/aex`). Set `AEX_NO_UPDATE_CHECK=1`
 to turn it off. It also stays off in CI and when stderr is not a terminal,
 and for `aex completion` and `aex upgrade`; `aex upgrade` still makes no
-request.
+request. The check finds the registry by DNS over IPv4 only and skips
+`/etc/hosts`, so some networks never see the notice.
 
 ### `aex docs`
 

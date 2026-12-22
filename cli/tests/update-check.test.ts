@@ -116,7 +116,7 @@ async function run(at = start, options: Partial<UpdateCheckOptions> = {}) {
     env,
     stderrIsTerminal: true,
     now: () => at,
-    url: `http://localhost:${server.port}/@5d-tech%2Faex-cli/latest`,
+    url: `http://127.0.0.1:${server.port}/@5d-tech%2Faex-cli/latest`,
     ...options,
   });
   await result.check;
@@ -205,7 +205,7 @@ describe("how often npm is asked", () => {
       entry: bin,
       env,
       stderrIsTerminal: true,
-      url: `http://localhost:${server.port}/`,
+      url: `http://127.0.0.1:${server.port}/`,
     });
     const first = await Promise.race([
       result.check?.then(() => "check"),

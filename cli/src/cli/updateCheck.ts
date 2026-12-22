@@ -4,6 +4,7 @@
 // start of the command, and the next command shows the result. The request
 // sends no login, has a deadline, and every failure is silent.
 
+import { Resolver } from "node:dns";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { get as httpsGet } from "node:https";
@@ -54,9 +55,25 @@ async function latestOnNpm(url: string): Promise<string | undefined> {
   // `fetch` is not used: an aborted one still holds the process for seconds
   // when the host does not answer.
   const get = url.startsWith("http:") ? httpGet : httpsGet;
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  // The default `dns.lookup` cannot be cancelled, and a silent DNS server holds
+  // the process on it for 10 s. A `Resolver` can be, but it asks for IPv4 only
+  // and skips /etc/hosts, so some networks never see the notice.
+  const resolver = new Resolver();
+  signal.addEventListener("abort", () => resolver.cancel());
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
-    const signal = AbortSignal.timeout(TIMEOUT_MS);
-    get(url, { signal }, resolve).on("error", reject);
+    get(
+      url,
+      {
+        signal,
+        family: 4,
+        lookup: (host, _options, done) =>
+          resolver.resolve4(host, (error, found) =>
+            done(error, found?.[0] ?? "", 4),
+          ),
+      },
+      resolve,
+    ).on("error", reject);
   });
   let body = "";
   for await (const chunk of response.setEncoding("utf8")) body += chunk;
