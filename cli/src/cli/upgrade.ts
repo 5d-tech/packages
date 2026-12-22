@@ -14,9 +14,12 @@ export type UpgradeResult =
   // Not running from a kit: this aex came from npm, which `npm install --global` updates.
   | { status: "no-kit" };
 
+/** The command that updates an aex installed with npm. */
+export const NPM_UPDATE_COMMAND =
+  "npm install --global @5d-tech/aex-cli@latest";
+
 /** What `aex upgrade` prints when there is no kit, so an npm install is told how to update. */
-export const NPM_UPDATE_MESSAGE =
-  "this aex was installed with npm. to update it, run:\n  npm install --global @5d-tech/aex-cli@latest";
+export const NPM_UPDATE_MESSAGE = `this aex was installed with npm. to update it, run:\n  ${NPM_UPDATE_COMMAND}`;
 
 /** Shows `path` with `~` for the home folder, as a person would type it. */
 function tildePath(path: string, home: string): string {

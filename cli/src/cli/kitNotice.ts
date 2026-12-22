@@ -11,8 +11,13 @@ import { findKitRoot } from "./kit";
 export const KIT_DEPRECATION_NOTICE =
   "the aex kit is deprecated — run aex upgrade to see how to switch to npm";
 
-/** Commands that never print the notice. */
+/** Commands that never print a notice. */
 const QUIET_COMMANDS = new Set(["upgrade", "completion"]);
+
+/** True when the first argument that is not an option is a quiet command. */
+export function isQuietCommand(args: readonly string[]): boolean {
+  return QUIET_COMMANDS.has(args.find((arg) => !arg.startsWith("-")) ?? "");
+}
 
 /**
  * The line to print before `aex <args>` runs, or undefined when aex does not
@@ -24,8 +29,7 @@ export async function kitDeprecationNotice(
   args: readonly string[],
   entry: string | undefined = process.argv[1],
 ): Promise<string | undefined> {
-  const command = args.find((arg) => !arg.startsWith("-"));
-  if (command !== undefined && QUIET_COMMANDS.has(command)) return undefined;
+  if (isQuietCommand(args)) return undefined;
   return (await findKitRoot(entry)) === undefined
     ? undefined
     : KIT_DEPRECATION_NOTICE;

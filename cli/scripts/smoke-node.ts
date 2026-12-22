@@ -7,7 +7,9 @@
 // Bun). This script is the check: it builds dist/aex.mjs, then drives it with
 // the `node` binary through the commands that need no backend: version, clear
 // while signed out, init, pack, check, inspect, and chat. Chat covers both the
-// no-terminal refusal and the TUI against a fixture agent. The script also
+// no-terminal refusal and the TUI against a fixture agent. An npm-style copy
+// of the bundle must also exit soon when the DNS server never answers its
+// update check. The script also
 // packs the same directory under Bun and checks for byte-identical archives:
 // format pins one deflate stream so a bundle's bytes do not depend on the
 // runtime that packed it (axe/specs/file-format.md §3.5).
@@ -17,10 +19,19 @@
 // step runs in a pseudo-terminal provided by the Bun test driver.
 
 import { strict as assert } from "node:assert";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { hashBytes } from "@axe-protocol/core";
 import { createFixtureAgent, fixtureRunTurn } from "@portal-protocol/core/v1";
@@ -119,6 +130,64 @@ async function expectSameBytesAsBun(
     fail(step, `node packed sha256 ${nodeSha}\nbun  packed sha256 ${bunSha}`);
   }
   console.log(`✓ ${step} (sha256 ${nodeSha.slice(0, 12)}…)`);
+}
+
+/**
+ * Runs an npm-style copy of the bundle with a DNS server that never answers.
+ * The update check's lookup must be cancelled, so each command exits at once.
+ */
+async function expectDeadDnsNotToHold(cwd: string): Promise<void> {
+  const step = "a DNS server that never answers does not hold a command";
+  const installed = join(cwd, "node_modules/@5d-tech/aex-cli/dist/aex.mjs");
+  await mkdir(dirname(installed), { recursive: true });
+  await copyFile(bundle, installed);
+  // Sends the check's resolver to the silent server, and stands in a terminal.
+  const preload = join(cwd, "dead-dns.cjs");
+  await writeFile(
+    preload,
+    `const { Resolver } = require("node:dns");
+const resolve4 = Resolver.prototype.resolve4;
+Resolver.prototype.resolve4 = function (...args) {
+  this.setServers([process.env.AEX_SMOKE_DNS]);
+  return resolve4.apply(this, args);
+};
+process.stderr.isTTY = true;
+`,
+  );
+  for (const command of ["--version", "sessions"]) {
+    const silent = createSocket("udp4");
+    let queries = 0;
+    silent.on("message", () => queries++);
+    silent.bind(0, "127.0.0.1");
+    await once(silent, "listening");
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      AEX_SMOKE_DNS: `127.0.0.1:${silent.address().port}`,
+      XDG_CACHE_HOME: join(cwd, "dead-dns-cache"),
+      XDG_CONFIG_HOME: join(cwd, "xdg"),
+    };
+    delete env.CI;
+    delete env.AEX_NO_UPDATE_CHECK;
+    await rm(join(cwd, "dead-dns-cache"), { recursive: true, force: true });
+    const started = Date.now();
+    const proc = Bun.spawn(["node", "--require", preload, installed, command], {
+      cwd,
+      env,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    const exitCode = await proc.exited;
+    const elapsed = Date.now() - started;
+    silent.close();
+    if (exitCode !== 0 || queries === 0 || elapsed > 5000) {
+      fail(
+        step,
+        `aex ${command}: exit ${exitCode}, ${queries} DNS queries, ${elapsed} ms`,
+      );
+    }
+  }
+  console.log(`✓ ${step}`);
 }
 
 /** Exercises conversation rendering and terminal commands in the shipped Node UI. */
@@ -802,6 +871,7 @@ try {
     runNode(["chat", `http://localhost:${server.port}`], workDir),
     { exitCode: 1, includes: "needs an interactive terminal" },
   );
+  await expectDeadDnsNotToHold(workDir);
   for (const ctrlC of ["\x03", "\x1b[99;5u"]) {
     await expectChatConversation(
       ["chat", `http://localhost:${server.port}`],
