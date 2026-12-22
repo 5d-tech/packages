@@ -152,6 +152,17 @@ npm install --global @5d-tech/aex-cli@latest
 An aex that runs from a kit prints how to switch to npm; see
 [Moving from the kit to npm](#moving-from-the-kit-to-npm).
 
+### Update notice
+
+An aex installed with npm says before a command, on stderr, when npm has a
+newer version, and prints the command above. About once a day it asks
+`registry.npmjs.org` for the latest version of `@5d-tech/aex-cli`, with no
+login sent; the next command shows the answer. It keeps the answer in
+`$XDG_CACHE_HOME/aex` (default `~/.cache/aex`). Set `AEX_NO_UPDATE_CHECK=1`
+to turn it off. It also stays off in CI and when stderr is not a terminal,
+and for `aex completion` and `aex upgrade`; `aex upgrade` still makes no
+request.
+
 ### `aex docs`
 
 Opens the docs in the browser. Without a local docs build, as on an npm install, it opens the hosted docs at `https://dev.app.agency/docs`. An aex run from a clone of 5d-tech/packages serves the clone's docs build once `bun run build` in `vendor/protocols/docs/` has made one, and an aex run from an aex kit serves the kit's `docs/out`. It serves a build on `127.0.0.1` (port 4790, or any free port) with no network and no sign-in; `--port <n>` picks the port and Ctrl+C stops it. `--no-open` only prints the URL.

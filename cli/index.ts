@@ -58,6 +58,7 @@ import {
   removeSavedSession,
 } from "./src/cli/sessionsCommand";
 import { formatBytes, formatCliError, style } from "./src/cli/termUi";
+import { checkForUpdate } from "./src/cli/updateCheck";
 import { NPM_UPDATE_MESSAGE, runUpgrade } from "./src/cli/upgrade";
 import { fetchWelcomeNotice } from "./src/cli/welcomeNotice";
 
@@ -1263,5 +1264,10 @@ program
 // print it. It makes no request.
 const kitNotice = await kitDeprecationNotice(process.argv.slice(2));
 if (kitNotice) console.error(kitNotice);
+
+// The newer-version line for an npm install (src/cli/updateCheck.ts). It also
+// prints before the command: `run` and `chat` end with `process.exit`.
+const { notice } = await checkForUpdate({ version: CLI_VERSION });
+if (notice) console.error(notice);
 
 program.parseAsync(process.argv);
