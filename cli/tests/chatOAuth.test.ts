@@ -2,13 +2,15 @@
 //
 // Example Bank is `bank-auth` in 5d-tech/agents. The tests load it from an
 // installed checkout of that repository: the one AGENTS names, or one beside
-// this repository. Without one they are skipped.
+// this repository. Without one, only the loopback discovery tests run.
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { renderPromptPlaceholder } from "../src/cli/chat";
 import { toolSummary } from "../src/cli/chatActivity";
-import { createChatController } from "../src/cli/chatCommand";
+import { agentRefusalHint, createChatController } from "../src/cli/chatCommand";
+import { cliErrorMessage } from "../src/cli/rpcClient";
+import { formatCliError } from "../src/cli/termUi";
 
 const AGENTS = process.env.AGENTS ?? join(import.meta.dir, "../../../agents");
 const BANK = join(AGENTS, "bank-auth/src");
@@ -191,19 +193,23 @@ test.skipIf(!haveBank)(
   15000,
 );
 
-test.skipIf(!haveBank)(
-  "sign-in refuses metadata for another resource before opening a browser",
-  async () => {
+for (const [status, message] of [
+  [200, "Portal OAuth resource mismatch"],
+  [401, "Portal resource discovery failed (HTTP 401)"],
+] as const) {
+  test(`sign-in reports only "${message}" before opening a browser`, async () => {
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
       fetch(req) {
         const url = new URL(req.url);
-        if (url.pathname === "/metadata")
+        if (url.pathname === "/metadata") {
+          if (status === 401) return new Response("private detail", { status });
           return Response.json({
             resource: `${url.origin}/other/portal.v1`,
             authorization_servers: [url.origin],
           });
+        }
         if (url.pathname.endsWith("/sessions"))
           return new Response(null, {
             status: 401,
@@ -225,9 +231,15 @@ test.skipIf(!haveBank)(
       if (signIn && !signIn.waiting) controller.answerSignIn(signIn.id, true);
     });
     try {
-      await expect(controller.initialize()).rejects.toThrow(
-        "resource mismatch",
-      );
+      // An agent OAuth 401 used to append the platform login hint.
+      const err = await controller.initialize().catch((cause) => cause);
+      expect(err).toBeInstanceOf(Error);
+      const hint = agentRefusalHint(err);
+      for (const command of ["chat", "run"]) {
+        expect(
+          formatCliError(command, cliErrorMessage(err), { isTTY: false }, hint),
+        ).toBe(`${command} failed: ${message}`);
+      }
       expect(opened).toBe(false);
       expect(controller.getState().signIn).toBeUndefined();
     } finally {
@@ -235,5 +247,5 @@ test.skipIf(!haveBank)(
       controller.dispose();
       server.stop(true);
     }
-  },
-);
+  });
+}
