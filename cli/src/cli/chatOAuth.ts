@@ -96,14 +96,22 @@ async function request(
   return new Response(Uint8Array.from(result.body), { status: result.status });
 }
 
+export class ChatOAuthHttpError extends Error {
+  constructor(
+    step: string,
+    readonly status: number,
+  ) {
+    super(`Portal ${step} failed (HTTP ${status})`);
+  }
+}
+
 /** Keep OAuth error bodies, which may contain codes or tokens, out of diagnostics. */
 async function read<T>(
   response: Response,
   schema: z.ZodType<T>,
   step: string,
 ): Promise<T> {
-  if (!response.ok)
-    throw new Error(`Portal ${step} failed (HTTP ${response.status})`);
+  if (!response.ok) throw new ChatOAuthHttpError(step, response.status);
   const result = schema.safeParse(await response.json().catch(() => undefined));
   if (!result.success) throw new Error(`Invalid Portal ${step} response`);
   return result.data;

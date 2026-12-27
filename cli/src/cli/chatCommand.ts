@@ -17,6 +17,7 @@ import {
   renderApprovalBanner,
 } from "./chat";
 import { toolCaption } from "./chatActivity";
+import { ChatOAuthHttpError } from "./chatOAuth";
 import { ChatScenes, type SceneRendererMode } from "./chatScenes";
 import { probeKittyGraphics } from "./terminalGraphics";
 
@@ -112,6 +113,8 @@ export function agentRefusalHint(
   cause: unknown,
   tokenEnv?: string,
 ): string | undefined {
+  // An empty override suppresses the platform login hint for agent OAuth.
+  if (cause instanceof ChatOAuthHttpError && cause.status === 401) return "";
   if (!(cause instanceof PortalError)) return undefined;
   if (cause.status === 401)
     return tokenEnv === undefined
