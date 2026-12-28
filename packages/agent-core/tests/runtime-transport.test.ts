@@ -1,6 +1,7 @@
 // Run the same wire replies and approval sequence as the Rust client.
 import { expect, test } from "bun:test";
 import { type JsonObject, parseJsonObjectText } from "@portal-protocol/core/v1";
+import vectors from "../../../vendor/protocols/axe/specs/runtime-header-vectors.json";
 import {
   approval,
   replies,
@@ -364,4 +365,103 @@ test("a caller joining during a waiting checkpoint cannot redeem the new state y
     requestState: " B ",
   });
   expect(sent).toEqual(["A"]);
+});
+
+/** JSON imports infer optional undefined keys for heterogeneous examples. */
+function vectorArgs(
+  input:
+    | (typeof vectors.invalidArguments)[number]
+    | (typeof vectors.requests)[number]["arguments"],
+): JsonObject {
+  const args = parseJsonObjectText(JSON.stringify(input));
+  if (!args) throw new Error("missing arguments");
+  return args;
+}
+
+test("every approval round mirrors only the listed parameter paths", async () => {
+  const { tool, invalidTools, requests, invalidArguments } = vectors;
+  const sent: unknown[] = [];
+  const tools = createRuntimeTools(access, async (_, init) => {
+    const { id, method, params } = request(init);
+    const headers = Object.fromEntries(
+      [...new Headers(init.headers)].filter(([key]) =>
+        key.startsWith("mcp-param-"),
+      ),
+    );
+    if (method === "tools/list") {
+      expect(headers).toEqual({});
+      return Response.json({
+        jsonrpc: "2.0",
+        id,
+        result: { tools: [...invalidTools, tool] },
+      });
+    }
+    if (!isRecord(params)) throw new Error("missing params");
+    sent.push({
+      headers,
+      args: params.arguments,
+      state: params.requestState ?? null,
+    });
+    const round =
+      params.requestState === undefined
+        ? 0
+        : approval.states.indexOf(String(params.requestState)) + 1;
+    const next = approval.states[round];
+    return Response.json({
+      jsonrpc: "2.0",
+      id,
+      result: next
+        ? { resultType: "input_required", requestState: next }
+        : { content: [] },
+    });
+  });
+  expect((await tools.listTools(signal)).map((t) => t.name)).toEqual([
+    tool.name,
+  ]);
+  for (const invalid of invalidTools)
+    await expect(tools.callTool(invalid.name, {}, signal)).rejects.toThrow(
+      "x-mcp-header",
+    );
+  for (const input of invalidArguments) {
+    const args = vectorArgs(input);
+    await expect(tools.callTool(tool.name, args, signal)).rejects.toThrow(
+      "header argument",
+    );
+  }
+  expect(sent).toEqual([]);
+  for (const { arguments: input, headers } of requests) {
+    const args = vectorArgs(input);
+    let outcome = await tools.callTool(tool.name, args, signal);
+    for (const state of approval.states) {
+      expect(outcome.requestState).toBe(state);
+      outcome = await tools.redeem(tool.name, args, state, signal);
+    }
+    expect(outcome.awaitingApproval).toBeFalse();
+    expect(sent.splice(0)).toEqual(
+      [null, ...approval.states].map((state) => ({ headers, args, state })),
+    );
+  }
+});
+
+test("a restored retry discovers headers and a new listing replaces them", async () => {
+  const { tool } = vectors;
+  let annotated = true;
+  const seen: (string | null)[] = [];
+  const tools = createRuntimeTools(access, async (_, init) => {
+    const { id, method } = request(init);
+    if (method === "tools/list") {
+      const entry = annotated
+        ? tool
+        : { name: tool.name, inputSchema: { type: "object" } };
+      return Response.json({ jsonrpc: "2.0", id, result: { tools: [entry] } });
+    }
+    seen.push(new Headers(init.headers).get("mcp-param-region"));
+    return Response.json({ jsonrpc: "2.0", id, result: { content: [] } });
+  });
+  const args = { region: "west" };
+  await tools.redeem(tool.name, args, "pending", signal);
+  annotated = false;
+  await tools.listTools(signal);
+  await tools.callTool(tool.name, args, signal);
+  expect(seen).toEqual(["west", null]);
 });

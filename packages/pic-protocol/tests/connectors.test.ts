@@ -98,7 +98,13 @@ test("connector attachment waits for redemption and tool calls require separate 
           name: "send",
           inputSchema: {
             type: "object",
-            properties: { text: { type: "string" } },
+            properties: {
+              text: { type: "string", "x-mcp-header": "Text" },
+              nested: {
+                type: "object",
+                properties: { id: { type: "integer", "x-mcp-header": "Id" } },
+              },
+            },
             required: ["text"],
             additionalProperties: false,
           },
@@ -161,6 +167,10 @@ test("connector attachment waits for redemption and tool calls require separate 
     await runtime.fetch(rtRequest(run.token, "tools/list", {}))
   ).json();
   expect(attached.result.tools[0].name).toBe("mcp_3p_mail_send");
+  expect(attached.result.tools[0].inputSchema.properties).toEqual({
+    text: { type: "string" },
+    nested: { type: "object", properties: { id: { type: "integer" } } },
+  });
   for (const prefix of ["pic", "agrt", "agency.rt"]) {
     expect(attached.result.tools[0]._meta).toMatchObject({
       [`${prefix}/origin`]: "external",

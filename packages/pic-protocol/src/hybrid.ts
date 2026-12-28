@@ -70,6 +70,10 @@ export async function forward(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  if (rt) {
+    for (const [name, value] of request.headers)
+      if (name.startsWith("mcp-param-")) headers.set(name, value);
+  }
   const response = await fetch(url, {
     method: request.method,
     headers,
