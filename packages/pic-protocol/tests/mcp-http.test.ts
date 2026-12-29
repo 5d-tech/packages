@@ -1,32 +1,41 @@
 // Exercise the public socket with the original numeric-id, JSON-only PIC client.
 import { expect, test } from "bun:test";
+import { z } from "zod";
 import signIn from "../../../vendor/protocols/axe/specs/pic-sign-in-vectors.json";
+import vectors from "../../../vendor/protocols/axe/specs/runtime-header-vectors.json";
 import { createRuntime } from "../src/runtime";
 import { serveRuntime } from "../src/server";
 import { ephemeralRuntimeStore } from "../src/state";
 import { identity, rtRequest } from "./adapter-support";
 
 /** Count dispatches independently of the response, including in-band errors. */
-async function fixture() {
+async function fixture(gated = false) {
   const calls: string[] = [];
   const store = ephemeralRuntimeStore();
   const runtime = createRuntime({
     runtimeVersion: "2026-12-11",
     store,
-    tools: ["send", "送信", "=?base64?QQ==?="].map((name) => ({
-      name,
-      grant: "send",
-      description: "Send",
-      inputSchema: { type: "object" },
-      async execute() {
-        calls.push(name);
-        return { content: [], isError: true };
-      },
-    })),
+    tools: ["send", "送信", "=?base64?QQ==?=", vectors.tool.name].map(
+      (name) => ({
+        name,
+        grant: "send",
+        description: "Send",
+        inputSchema:
+          name === vectors.tool.name
+            ? vectors.tool.inputSchema
+            : { type: "object" },
+        approval: gated ? ("always" as const) : undefined,
+        async execute() {
+          calls.push(name);
+          return { content: [], isError: true };
+        },
+      }),
+    ),
   });
   const { token, runId } = await runtime.control.launch({
     ...identity,
     grants: ["send"],
+    interactive: gated,
   });
   const server = await serveRuntime(runtime, {
     host: "127.0.0.1",
@@ -208,5 +217,152 @@ test("Mcp-Name is decoded exactly once and tool errors stay in-band", async () =
     expect(calls).toEqual(["send", "送信", "=?base64?QQ==?="]);
   } finally {
     await server.close();
+  }
+});
+
+test("parameter headers match the body on the public socket", async () => {
+  const { calls, server, token, url } = await fixture();
+  const { name } = vectors.tool;
+  try {
+    for (const vector of vectors.requests) {
+      const request = rtRequest(token, "tools/call", {
+        name,
+        arguments: z.json().parse(vector.arguments),
+      });
+      for (const [key, value] of Object.entries(vector.headers))
+        request.headers.set(key, value);
+      const response = await fetch(url, request);
+      expect([vector.case, response.status]).toEqual([vector.case, 200]);
+    }
+    const encoded = rtRequest(token, "tools/call", {
+      name,
+      arguments: { region: "west", options: { "route.id": 42 } },
+    });
+    encoded.headers.set("McP-PaRaM-Region", "=?base64?d2VzdA==?=");
+    encoded.headers.set("Mcp-Param-Route-Id", "42.0");
+    expect((await fetch(url, encoded)).status).toBe(200);
+    expect(calls).toHaveLength(vectors.requests.length + 1);
+  } finally {
+    await server.close();
+  }
+});
+
+test("missing, malformed, mismatched and extra parameter headers never dispatch", async () => {
+  const { calls, server, token, url } = await fixture();
+  const { name } = vectors.tool;
+  try {
+    const bad = [
+      null,
+      "West",
+      "west, west",
+      "=?base64?!!!?=",
+      "=?base64?d2VzdA?=",
+      "=?base64?/w==?=",
+      "=?base64?ZWFzdA==?=",
+    ].map((value) => {
+      const request = rtRequest(token, "tools/call", {
+        name,
+        arguments: { region: "west" },
+      });
+      if (value !== null) request.headers.set("Mcp-Param-region", value);
+      return request;
+    });
+    for (const request of [
+      rtRequest(token, "tools/call", {
+        name,
+        arguments: { options: { label: null } },
+      }),
+      rtRequest(token, "tools/call", { name }),
+      rtRequest(token, "tools/call", { name: "send" }),
+      rtRequest(token, "tools/list"),
+    ]) {
+      request.headers.set("Mcp-Param-Tag", "extra");
+      bad.push(request);
+    }
+    const malformed = rtRequest(token, "tools/call", {
+      name,
+      arguments: { region: "" },
+    });
+    malformed.headers.set("Mcp-Param-Region", "=?base64?!!!?=");
+    bad.push(malformed);
+    const nested = rtRequest(token, "tools/call", {
+      name,
+      arguments: { region: "west", options: { "route.id": 42 } },
+    });
+    nested.headers.set("Mcp-Param-Region", "west");
+    nested.headers.set("Mcp-Param-Route-Id", "42.1");
+    bad.push(nested);
+    for (const args of vectors.invalidArguments)
+      bad.push(
+        rtRequest(token, "tools/call", {
+          name,
+          arguments: z.json().parse(args),
+        }),
+      );
+    for (const request of bad) {
+      const response = await fetch(url, request);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        jsonrpc: "2.0",
+        id: 1,
+        error: { code: -32020 },
+      });
+      expect(calls).toEqual([]);
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test("a rejected retry cannot consume the approval", async () => {
+  const { calls, server, runtime, token, url } = await fixture(true);
+  const { name } = vectors.tool;
+  const call = (requestState?: string, region = "west") => {
+    const params = { name, arguments: { region: "west" } };
+    const request = rtRequest(
+      token,
+      "tools/call",
+      requestState ? { ...params, requestState } : params,
+    );
+    request.headers.set("Mcp-Param-Region", region);
+    return fetch(url, request);
+  };
+  try {
+    const first = await (await call()).json();
+    const state = z.string().parse(first.result.requestState);
+    await runtime.control.resolve(identity.ownerId, state, true);
+    const rejected = await call(state, "east");
+    expect(rejected.status).toBe(400);
+    expect(await rejected.json()).toMatchObject({
+      id: 1,
+      error: { code: -32020 },
+    });
+    expect(calls).toEqual([]);
+    expect((await call(state)).status).toBe(200);
+    expect(calls).toEqual([name]);
+  } finally {
+    await server.close();
+  }
+});
+
+test("invalid local header annotations fail at registration", () => {
+  for (const tool of vectors.invalidTools) {
+    expect(() =>
+      createRuntime({
+        runtimeVersion: "2026-12-11",
+        store: ephemeralRuntimeStore(),
+        tools: [
+          {
+            name: tool.name,
+            inputSchema: z.record(z.string(), z.json()).parse(tool.inputSchema),
+            description: "Invalid annotation",
+            grant: "send",
+            async execute() {
+              throw new Error("unreachable");
+            },
+          },
+        ],
+      }),
+    ).toThrow("x-mcp-header");
   }
 });

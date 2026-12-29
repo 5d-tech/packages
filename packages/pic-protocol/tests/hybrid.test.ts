@@ -26,7 +26,10 @@ async function fixture(id: string) {
         name: "lookup",
         grant: "lookup",
         description: "Identify the active context provider",
-        inputSchema: { type: "object", properties: {} },
+        inputSchema: {
+          type: "object",
+          properties: { region: { type: "string", "x-mcp-header": "Region" } },
+        },
         async execute() {
           return { content: [{ type: "text", text: id }] };
         },
@@ -124,12 +127,12 @@ for (const provides of ["models", "context"] as const) {
           ? ["/tokens/models", "/tokens/chat/completions", "/rt/mcp"]
           : ["/rt/mcp"],
       );
-      const lookup = await pic.fetch(
-        rtRequest(local.run.token, "tools/call", {
-          name: "lookup",
-          arguments: {},
-        }),
-      );
+      const request = rtRequest(local.run.token, "tools/call", {
+        name: "lookup",
+        arguments: { region: "west" },
+      });
+      request.headers.set("Mcp-Param-Region", "west");
+      const lookup = await pic.fetch(request);
       expect(await lookup.json()).toMatchObject({
         result: {
           content: [

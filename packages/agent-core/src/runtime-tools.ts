@@ -6,11 +6,16 @@
 //
 // The set of tools is dynamic. It is assembled per request from the session's
 // grants, so it differs between sessions and can change within one: the user
-// may attach a service the manifest never asked for. Nothing here is cached
-// across calls except pending approvals. The model never sees this list on
-// every turn: the brain offers a `show_tools` catalog and a `use_tool` call,
-// and asks the runtime only when the model asks.
+// may attach a service the manifest never asked for. Each listing refreshes
+// the header mappings and harness-only names. The brain offers a `show_tools`
+// catalog and a `use_tool` call, and asks the runtime when the model asks.
 
+import {
+  type HeaderParameter,
+  headerParameters,
+  headerValue,
+  parameterValues,
+} from "@axe-protocol/core/runtime-headers";
 import { runtimeResponse } from "@axe-protocol/core/runtime-response";
 import {
   canonicalJson,
@@ -392,17 +397,6 @@ function resultText(result: JsonObject): string {
 export const approvalKey = (name: string, args: JsonObject): string =>
   `${name} ${canonicalJson(args)}`;
 
-/** Escape unsafe UTF-8 and literal sentinel values for Mcp-Name. */
-function nameHeader(name: string): string {
-  if (
-    /^[\t -~]+$/u.test(name) &&
-    name.trim() === name &&
-    !(name.startsWith("=?base64?") && name.endsWith("?="))
-  )
-    return name;
-  return `=?base64?${Buffer.from(name).toString("base64")}?=`;
-}
-
 /**
  * Sends one JSON-RPC request to the runtime's MCP endpoint, with the
  * per-request envelope and a deadline of its own. A fault (a refused token,
@@ -417,6 +411,7 @@ export async function runtimeRpc(
   params: JsonObject,
   signal: AbortSignal,
   name?: string,
+  fields: HeaderParameter[] = [],
 ): Promise<JsonObject> {
   const headers = new Headers({
     authorization: `Bearer ${access.bearer}`,
@@ -425,7 +420,16 @@ export async function runtimeRpc(
     "mcp-protocol-version": ENVELOPE["io.modelcontextprotocol/protocolVersion"],
     "mcp-method": method,
   });
-  if (name !== undefined) headers.set("mcp-name", nameHeader(name));
+  if (name !== undefined) headers.set("mcp-name", headerValue(name));
+  if (method === "tools/call" && fields.length) {
+    const values = parameterValues(
+      fields,
+      isRecord(params.arguments) ? params.arguments : {},
+    );
+    if (!values) throw new Error("Invalid MCP header argument");
+    for (const [key, value] of values)
+      headers.set(key, headerValue(String(value)));
+  }
   const deadline = AbortSignal.timeout(RUNTIME_TIMEOUT_MS);
   const id = crypto.randomUUID();
   const combined = AbortSignal.any([signal, deadline]);
@@ -504,6 +508,8 @@ export function createRuntimeTools(
   // so a model could only name one from its own training; the set closes
   // that path too. Refreshed by every listing.
   const harnessOnly = new Set<string>();
+  const parameters = new Map<string, HeaderParameter[]>();
+  const invalid = new Set<string>();
   let listedOnce = false;
 
   /** Lists, recording which names are the harness's. */
@@ -513,10 +519,28 @@ export function createRuntimeTools(
       ? result.tools.flatMap(runtimeToolFrom)
       : [];
     harnessOnly.clear();
-    for (const entry of listed)
-      if (entry.harnessOnly) harnessOnly.add(entry.tool.name);
+    parameters.clear();
+    invalid.clear();
+    const visible: RuntimeTool[] = [];
+    for (const { tool, harnessOnly: reserved } of listed) {
+      if (reserved) {
+        harnessOnly.add(tool.name);
+        continue;
+      }
+      try {
+        parameters.set(tool.name, headerParameters(tool.inputSchema));
+        visible.push(tool);
+      } catch (error) {
+        invalid.add(tool.name);
+        console.warn(
+          "Ignoring runtime tool",
+          tool.name,
+          error instanceof Error ? error.message : "Invalid x-mcp-header",
+        );
+      }
+    }
     listedOnce = true;
-    return listed.flatMap((entry) => (entry.harnessOnly ? [] : [entry.tool]));
+    return visible;
   }
 
   /** Makes sure one listing has happened, so the harness's own tools are
@@ -663,6 +687,7 @@ export function createRuntimeTools(
   ): Promise<RuntimeToolOutcome> {
     // Join concurrent retries before yielding to a catalog request.
     await ensureListed(signal);
+    if (invalid.has(name)) throw new Error("Invalid x-mcp-header definition");
     if (harnessOnly.has(name))
       throw new Error(
         `${name} is the harness's own maintenance tool, not one this agent may call`,
@@ -678,6 +703,7 @@ export function createRuntimeTools(
       params,
       signal,
       name,
+      parameters.get(name),
     );
     const wait = approvalWaitOf(result);
     if (wait !== undefined) {

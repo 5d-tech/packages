@@ -13,6 +13,7 @@
     "./mcp-url": "./src/mcp-url.ts",
     "./model-capabilities": "./src/model-capabilities.ts",
     "./refs": "./src/refs/index.ts",
+    "./runtime-headers": "./src/runtime-headers.ts",
     "./runtime-response": "./src/runtime-response.ts",
     "./request-schema": "./src/request-schema.ts"
   },
