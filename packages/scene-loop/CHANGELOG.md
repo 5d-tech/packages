@@ -5,6 +5,15 @@ entry says what an app must change.
 
 ## Unreleased
 
+### A turn can limit how long the model thinks
+
+- **New.** `turns.reasoningEffort` (`none` to `xhigh`) and
+  `turns.maxTokens` go with every model call of a turn, as
+  `reasoning_effort` and `max_completion_tokens` (ModelBroker.md). Without
+  them the request is as before. An agent that answers in real time should
+  set a low effort: some models otherwise reason for minutes over a short
+  answer. `t.completions()` in `@5d-tech/scene-loop/testing` shows both.
+
 ### A task gets the images a runtime tool returns
 
 - **New.** `RuntimeResult.images`: the image parts of a runtime call's

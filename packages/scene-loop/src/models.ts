@@ -24,7 +24,12 @@ import {
   type JsonValue,
   parseJsonText,
 } from "@portal-protocol/core/v1";
-import type { ModelReply, Question, Questions } from "./types.ts";
+import type {
+  ModelReply,
+  Question,
+  Questions,
+  ReasoningEffort,
+} from "./types.ts";
 
 /** One answer as the loop holds it before it is typed. */
 export type RawAnswer =
@@ -48,6 +53,8 @@ export type Models = {
       messages: ChatMessage[];
       tools?: JsonObject[];
       signal: AbortSignal;
+      reasoningEffort?: ReasoningEffort;
+      maxTokens?: number;
     },
   ): Promise<ModelReply>;
   decide(
@@ -100,6 +107,10 @@ export function envModels(
       );
     const body: JsonObject = { messages: request.messages };
     if (request.tools && request.tools.length > 0) body.tools = request.tools;
+    if (request.reasoningEffort !== undefined)
+      body.reasoning_effort = request.reasoningEffort;
+    if (request.maxTokens !== undefined)
+      body.max_completion_tokens = request.maxTokens;
     const target = withModelAlias(access, alias);
     const text = await postChatCompletion(target, body, {
       signal: request.signal,

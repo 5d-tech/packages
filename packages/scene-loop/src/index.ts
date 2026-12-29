@@ -51,6 +51,7 @@ export type {
   Origin,
   Question,
   Questions,
+  ReasoningEffort,
   Reply,
   Scope,
   StateDef,

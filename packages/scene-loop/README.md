@@ -101,6 +101,7 @@ the event's chat. When the model is free, the loop sends it:
 system:   turns.system + turns.context(state now) + options.context
 tools:    turns.tools (each event's args schema) + view_scene
           + show_tools/use_tool if turns.runtime + bash/bash_background if turns.shell
+limits:   turns.reasoningEffort and turns.maxTokens, when set
 messages: the chat so far + the notes since the last turn + the views the
           model reads + the input; later steps add what changed in those views
 ```
