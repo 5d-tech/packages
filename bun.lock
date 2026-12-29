@@ -139,7 +139,7 @@
     },
     "packages/scene-loop": {
       "name": "@5d-tech/scene-loop",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@5d-tech/agent-core": "workspace:*",
         "@portal-protocol/core": "workspace:*",
