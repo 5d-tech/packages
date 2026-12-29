@@ -6,6 +6,13 @@ import {
   picUserUuid,
   requestAction,
 } from "@axe-protocol/core/pic-info";
+import {
+  type HeaderParameter,
+  headerParameters,
+  headerText,
+  parameterValues,
+  visitHeaderAnnotations,
+} from "@axe-protocol/core/runtime-headers";
 import Ajv, { type ValidateFunction } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { z } from "zod";
@@ -55,12 +62,26 @@ const Rpc = z.object({
     })
     .passthrough(),
 });
-/** Compare the canonical UTF-8 bytes to avoid permissive base64 or UTF-8 decoding. */
-function matchesName(header: string | null, name: string | undefined): boolean {
-  if (!header || !name) return false;
-  if (header.startsWith("=?base64?") && header.endsWith("?="))
-    return header === `=?base64?${Buffer.from(name).toString("base64")}?=`;
-  return header === name && /^[\t -~]+$/u.test(header);
+/** Require exactly the annotated non-null arguments, including on retries. */
+function matchesParameters(
+  headers: Headers,
+  fields: HeaderParameter[],
+  args: JsonRecord,
+) {
+  const expected = parameterValues(fields, args);
+  if (!expected) return false;
+  for (const [name, header] of headers) {
+    if (!name.startsWith("mcp-param-")) continue;
+    const value = expected.get(name);
+    const text = headerText(header);
+    if (value === undefined || text === undefined) return false;
+    if (Number.isSafeInteger(value)) {
+      if (!/^-?\d+(?:\.0+)?$/u.test(text) || Number(text) !== value)
+        return false;
+    } else if (text !== String(value)) return false;
+    expected.delete(name);
+  }
+  return expected.size === 0;
 }
 
 /** Reports transport errors with the HTTP status and the original RPC id. */
@@ -80,17 +101,19 @@ function rpcError(
 function headerError(
   headers: Headers,
   { id, method, params }: z.infer<typeof Rpc>,
+  fields: HeaderParameter[] = [],
 ) {
   const requested = params._meta["io.modelcontextprotocol/protocolVersion"];
-  const name = headers.get("mcp-name");
+  const name = headerText(headers.get("mcp-name"));
   if (
     !requested ||
     !/^\d{4}-\d{2}-\d{2}$/u.test(requested) ||
     headers.get("mcp-protocol-version") !== requested ||
     !method ||
     headers.get("mcp-method") !== method ||
-    (method === "tools/call" && !matchesName(name, params.name)) ||
-    (method === "resources/read" && !matchesName(name, params.uri))
+    (method === "tools/call" && (!name || name !== params.name)) ||
+    (method === "resources/read" && (!name || name !== params.uri)) ||
+    !matchesParameters(headers, fields, params.arguments ?? {})
   )
     return rpcError(id, -32020, "Header mismatch");
   if (requested !== REVISION)
@@ -235,8 +258,6 @@ export function createRuntime(options: RuntimeOptions) {
   const sharedMemoryTools = options.memory
     ? memoryTools(options.memory, true, options.synthesizer)
     : [];
-  for (const tool of [...ownedMemoryTools, ...sharedMemoryTools])
-    validate(tool.inputSchema);
   if (extraTools.length > 128 || resources.length > 128)
     throw new Error("Runtime component limit exceeded");
   const names = new Set<string>(
@@ -252,6 +273,14 @@ export function createRuntime(options: RuntimeOptions) {
     )
       throw new Error("Duplicate or ungated runtime tool");
     names.add(tool.name);
+  }
+  const parameters = new Map<RuntimeTool, HeaderParameter[]>();
+  for (const tool of [
+    ...ownedMemoryTools,
+    ...sharedMemoryTools,
+    ...extraTools,
+  ]) {
+    parameters.set(tool, headerParameters(tool.inputSchema));
     validate(tool.inputSchema);
   }
   const uris = new Set(infoResources.keys());
@@ -260,15 +289,15 @@ export function createRuntime(options: RuntimeOptions) {
       throw new Error("Duplicate or ungated resource");
     uris.add(resource.uri);
   }
+  const owned = [...ownedMemoryTools, ...extraTools];
+  const shared = [...sharedMemoryTools, ...extraTools];
+  /** Check local headers without consulting connectors before validation. */
+  function localTools(run: StoredRun) {
+    return run.grants.includes("memory:shared") ? shared : owned;
+  }
   /** Current registration is derived from the same grants used by execution. */
   function tools(run: StoredRun): RuntimeTool[] {
-    return [
-      ...(run.grants.includes("memory:shared")
-        ? sharedMemoryTools
-        : ownedMemoryTools),
-      ...extraTools,
-      ...connectorRequests(run),
-    ];
+    return [...localTools(run), ...connectorRequests(run)];
   }
   /** Discovery exposes the manifest keys without disclosing which accounts exist. */
   function connectorRequests(run: StoredRun, key?: string): RuntimeTool[] {
@@ -328,6 +357,15 @@ export function createRuntime(options: RuntimeOptions) {
         run.grants,
       ) ?? []
     );
+  }
+  /** A connector cannot opt arguments into headers on the agent-facing hop.
+   * Keep the original schema for validation and the approval definition hash. */
+  function advertisedConnector(tool: RuntimeTool) {
+    const inputSchema = structuredClone(tool.inputSchema);
+    visitHeaderAnnotations(inputSchema, (node) => {
+      delete node["x-mcp-header"];
+    });
+    return { ...tool, inputSchema };
   }
   /** Shared memory includes owned access but no write authority over other agents. */
   function granted(run: StoredRun, grant: string | null): boolean {
@@ -696,7 +734,18 @@ export function createRuntime(options: RuntimeOptions) {
         ),
       );
       id = parsed.id;
-      const error = headerError(request.headers, parsed);
+      const tool =
+        parsed.method === "tools/call"
+          ? localTools(run).find(
+              (entry) =>
+                entry.name === parsed.params.name && visible(run, entry.grant),
+            )
+          : undefined;
+      const error = headerError(
+        request.headers,
+        parsed,
+        tool && parameters.get(tool),
+      );
       if (error) return error;
       let result: JsonRecord;
       switch (parsed.method) {
@@ -716,7 +765,9 @@ export function createRuntime(options: RuntimeOptions) {
           result = {
             tools: [
               ...tools(run),
-              ...(await externalTools(run, request.signal)),
+              ...(await externalTools(run, request.signal)).map(
+                advertisedConnector,
+              ),
             ]
               .filter((tool) => visible(run, tool.grant))
               .map((tool) => {
