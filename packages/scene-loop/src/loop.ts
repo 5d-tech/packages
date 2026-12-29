@@ -1736,7 +1736,13 @@ export class LoopEngine<A, S> {
       complete: (sent) => {
         const messages = withChanges(sent);
         def.onRequest?.({ sessionId, model, messages, tools });
-        return this.#models.complete(model, { messages, tools, signal });
+        return this.#models.complete(model, {
+          messages,
+          tools,
+          signal,
+          reasoningEffort: def.reasoningEffort,
+          maxTokens: def.maxTokens,
+        });
       },
       answer: async (call) => ({
         role: "tool",

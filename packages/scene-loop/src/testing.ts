@@ -23,7 +23,7 @@ import type { App } from "./app.ts";
 import { explain } from "./explain.ts";
 import { type Clock, LoopEngine, SCENE_CHANGED } from "./loop.ts";
 import type { Models, RawAnswer } from "./models.ts";
-import type { ModelReply, Questions } from "./types.ts";
+import type { ModelReply, Questions, ReasoningEffort } from "./types.ts";
 
 /** A scripted model reply: its text, or tool calls to make. */
 /** Whether the model is at the first step of a turn: the last message is
@@ -70,6 +70,9 @@ export type Completion = {
   alias: string;
   messages: ChatMessage[];
   tools: string[];
+  /** `turns.reasoningEffort` and `turns.maxTokens`, on a turn's calls. */
+  reasoningEffort: ReasoningEffort | undefined;
+  maxTokens: number | undefined;
 };
 
 /** A clock that moves only when the test moves it. */
@@ -143,6 +146,8 @@ export function fakeModels(
         alias,
         messages: structuredClone(request.messages),
         tools,
+        reasoningEffort: request.reasoningEffort,
+        maxTokens: request.maxTokens,
       });
       const reply =
         (await fake.complete?.(alias, request.messages, tools)) ?? "OK.";

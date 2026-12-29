@@ -291,6 +291,16 @@ export type TurnRun = {
   say(text: string): void;
 };
 
+/** How much a model reasons before it answers (the broker's
+ * `reasoning_effort`). */
+export type ReasoningEffort =
+  | "none"
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh";
+
 /** The conversation. */
 export type TurnsDef<A, S> = {
   /** An llm alias in agent.json. */
@@ -311,6 +321,14 @@ export type TurnsDef<A, S> = {
    * `__EVENT={"event":"add","args":{...}}`. */
   shell?: boolean;
   maxRounds?: number;
+  /** How much the model reasons in each call of a turn. Set a low effort
+   * when the person waits for a short answer: a model left to its own
+   * default can reason for minutes. Default: the model's own. */
+  reasoningEffort?: ReasoningEffort;
+  /** The most output tokens of each model call of a turn, reasoning
+   * included. An answer that reaches it is cut off, so leave room. Default:
+   * the model's own. */
+  maxTokens?: number;
   /** A turn of your own; default: a tool loop. */
   run?(turn: TurnRun): Promise<void>;
 };
