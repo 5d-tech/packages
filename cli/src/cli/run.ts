@@ -88,6 +88,7 @@ import { newEphemeralId } from "./ids";
 import { recordImageCheck, refreshImageInBackground } from "./imageRefresh";
 import { localGuest, localGuestOptions } from "./localGuest";
 import {
+  checkKvm,
   type LocalRunResources,
   localRunResources,
   unsupportedLocalMemory,
@@ -1189,6 +1190,7 @@ async function bootAndServe(
     (await (opts.imageResolver ?? resolveConfiguredImage)()) ??
     DEFAULT_AGRT_IMAGE;
   if (!opts.sandboxFactory) {
+    await checkKvm();
     await ensureImageReady(rawImage);
   }
   const { image, insecure, pull } = resolveImage(rawImage, {

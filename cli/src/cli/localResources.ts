@@ -9,6 +9,7 @@
 // memory request larger than the whole machine (the VM cannot hold more than
 // the host has), but it does not verify the guest's limits after boot.
 
+import { open } from "node:fs/promises";
 import { totalmem } from "node:os";
 import type { AgentManifest } from "@axe-protocol/core";
 
@@ -61,4 +62,31 @@ export function unsupportedLocalMemory(
     `agent.json asks for ${requestedMiB} MiB of guest memory, but this machine has ${availableMiB} MiB. ` +
     "Lower env.resources.memoryMiB, or run the agent on a machine that can meet it."
   );
+}
+
+export async function checkKvm(): Promise<void> {
+  if (process.platform !== "linux") return;
+  try {
+    const device = await open("/dev/kvm", "r+");
+    await device.close();
+  } catch (cause) {
+    if (!(cause instanceof Error) || !("code" in cause)) throw cause;
+    const code = cause.code;
+    if (code === "ENOENT" || code === "ENODEV" || code === "ENXIO") {
+      throw new Error(
+        "AEX cannot start the local VM because /dev/kvm is unavailable. " +
+          "Enable KVM on the host. Inside a VM, check that nested virtualization is enabled.",
+        { cause },
+      );
+    }
+    if (code === "EACCES" || code === "EPERM") {
+      throw new Error(
+        "AEX cannot start the local VM because this shell lacks read/write access to /dev/kvm.\n" +
+          "If you already belong to the kvm group, run `newgrp kvm` or sign out and back in, then retry. " +
+          "Otherwise, ask your administrator for KVM access.",
+        { cause },
+      );
+    }
+    throw cause;
+  }
 }

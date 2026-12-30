@@ -303,6 +303,7 @@ test("a connector-rejected launch adds the reconnect URL", async () => {
 
   // The backend's own naming survives, and the CLI adds where to fix it.
   expect(failure?.message).toContain('"linear"');
+  expect(failure?.message).toContain("optional connector, answer no");
   expect(failure?.message).toContain(
     "Reconnect at https://app.agency/connectors, then run again.",
   );

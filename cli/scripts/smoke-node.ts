@@ -862,6 +862,48 @@ try {
     runNode(["pack", "./smoke-agent", "-o", "smoke.axe"], workDir),
     { exitCode: 0, includes: "bundle written to smoke.axe" },
   );
+  if (process.platform === "linux") {
+    for (const [code, hint] of [
+      ["EACCES", "newgrp kvm"],
+      ["EPERM", "read/write access to /dev/kvm"],
+      ["ENOENT", "nested virtualization"],
+    ] as const) {
+      const fixture = join(workDir, "kvm.mjs");
+      await writeFile(
+        fixture,
+        `
+        import fs from "node:fs/promises";
+        import { syncBuiltinESMExports } from "node:module";
+        const open = fs.open;
+        fs.open = async (path, ...args) => {
+          if (path === "/dev/kvm") throw Object.assign(new Error(), { code: "${code}" });
+          return open(path, ...args);
+        };
+        syncBuiltinESMExports();
+      `,
+      );
+      expectRun(
+        `KVM ${code}`,
+        runNode(
+          [
+            "run",
+            "smoke.axe",
+            "--serve",
+            "--new-session",
+            "--api-url",
+            "https://example.org/v1",
+            "--model",
+            "fixture",
+          ],
+          workDir,
+          {
+            NODE_OPTIONS: `--import="${fixture}"`,
+          },
+        ),
+        { exitCode: 1, includes: hint },
+      );
+    }
+  }
   await expectSameBytesAsBun(
     join(workDir, "smoke-agent"),
     join(workDir, "smoke.axe"),

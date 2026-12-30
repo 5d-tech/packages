@@ -460,7 +460,7 @@ function mapMintError(cause: unknown, platformUrl: string): Error {
   if (cause instanceof PlatformError) {
     if (cause.metadata.get(CONNECTOR_RECONNECT_METADATA_KEY)) {
       return new Error(
-        `${cause.rawMessage}\nReconnect at ${connectorsPageUrl(platformUrl)}, then run again.`,
+        `${cause.rawMessage}\nReconnect at ${connectorsPageUrl(platformUrl)}, then run again.\nIf prompted about an optional connector, answer no to run without it.`,
       );
     }
     if (cause.code === Code.Unimplemented) {
