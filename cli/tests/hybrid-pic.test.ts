@@ -21,6 +21,7 @@ import {
   parseJsonObjectText,
 } from "@portal-protocol/core/v1";
 import { Command } from "commander";
+import { saveCredentials } from "../src/cli/credentials";
 import { createAppServiceClient } from "../src/cli/platformApi";
 import { type RunLocalAgentOptions, runLocalAgent } from "../src/cli/run";
 import {
@@ -28,6 +29,7 @@ import {
   registerRuntimeConfiguration,
   runtimeConfigStore,
 } from "../src/cli/runtimeConfig";
+import { startPicServer } from "../src/cli/servePic";
 
 let root = "";
 const previous = process.env.XDG_CONFIG_HOME;
@@ -546,5 +548,156 @@ test("the public module example supplies art from OpenRouter while Agency owns t
     }
     gateway.stop(true);
     host.stop(true);
+  }
+});
+
+// Exercise both interfaces through the same host socket and the real profile loader.
+test("a standalone profile shares only its HTTP data plane", async () => {
+  const { host } = await setup();
+  const previousHome = process.env.AEX_HOME;
+  process.env.AEX_HOME = join(root, "home");
+  try {
+    const server = await startPicServer({ port: "0" });
+    const base = server.session.runtimeUrl;
+    try {
+      const model = base + "/tokens/models";
+      const listing = await fetch(model);
+      expect(listing.status).toBe(200);
+      expect(await listing.text()).toContain("local");
+      for (const path of ["/pair", "/sessions", "/rt/mcp", "/tokens/other"]) {
+        expect((await fetch(base + path, { method: "POST" })).status).toBe(404);
+      }
+      for (const path of ["/mcp", "/info", "/tokens/models"]) {
+        expect(
+          (
+            await fetch(base + path, {
+              headers: { origin: "https://untrusted.example" },
+            })
+          ).status,
+        ).toBe(403);
+      }
+      const post = (method: string, params: Record<string, string> = {}) =>
+        fetch(base + "/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+      expect(
+        await (
+          await post("initialize", { protocolVersion: "2025-06-18" })
+        ).text(),
+      ).toContain("2025-06-18");
+      const tools = await post("tools/list");
+      expect(tools.status).toBe(200);
+      const listingText = await tools.text();
+      expect(listingText).toContain('"tools"');
+      expect(listingText).not.toMatch(/schedule|resume|memory_write|pay_spend/);
+      expect((await post("resources/read", { uri: "pic://info" })).status).toBe(
+        200,
+      );
+      expect(
+        (await fetch(base + "/mcp", { method: "POST", body: "{}" })).status,
+      ).toBe(415);
+    } finally {
+      await server.close();
+    }
+    await expect(fetch(base + "/info")).rejects.toThrow();
+  } finally {
+    host.stop(true);
+    if (previousHome === undefined) delete process.env.AEX_HOME;
+    else process.env.AEX_HOME = previousHome;
+  }
+});
+
+test("one delegated run keeps login and upstream credentials out of the local HTTP API", async () => {
+  const previousPlatform = process.env.AEX_PLATFORM_URL;
+  const received: string[] = [];
+  const operations: string[] = [];
+  const host = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const { pathname, origin } = new URL(req.url);
+      if (pathname === "/pic/sessions") {
+        if (req.headers.get("authorization") !== "Bearer host-login")
+          return new Response(null, { status: 401 });
+        const body = parseJsonObjectText(await req.text());
+        const op = String(body?.op);
+        operations.push(op);
+        if (op === "close") return new Response(null, { status: 204 });
+        if (body?.scope !== "models:inference runtime:tools")
+          return new Response(null, { status: 403 });
+        return Response.json({
+          session_id: "run",
+          run_token: "private-bearer",
+          expires_in: 3600,
+          tokens_url: origin + "/pic/tokens",
+          runtime_url: origin + "/pic",
+        });
+      }
+      if (!pathname.startsWith("/pic/")) return Response.json({});
+      if (
+        req.headers.get("authorization") !== "Bearer private-bearer" ||
+        req.headers.has("cookie")
+      )
+        return new Response(null, { status: 401 });
+      received.push(pathname);
+      return Response.json(
+        { ok: true },
+        {
+          headers: {
+            "set-cookie": "private=secret",
+            "x-private": "private-bearer",
+          },
+        },
+      );
+    },
+  });
+  try {
+    const platform = "http://127.0.0.1:" + host.port;
+    process.env.AEX_PLATFORM_URL = platform;
+    await saveCredentials(platform, {
+      kind: "oauth2",
+      refreshToken: "refresh",
+      accessToken: "host-login",
+      accessTokenExpiresAt: new Date(Date.now() + 900000).toISOString(),
+    });
+    await expect(startPicServer({ port: "0" })).rejects.toThrow("explicitly");
+    const server = await startPicServer({ profile: "agency", port: "0" });
+    try {
+      for (const route of [
+        "/tokens/models",
+        "/tokens/chat/completions",
+        "/tokens/systemone",
+        "/tokens/images/generations",
+        "/tokens/images/edits",
+        "/tokens/audio/speech",
+        "/mcp",
+      ]) {
+        const get = route.endsWith("/models");
+        const r = await fetch(server.session.runtimeUrl + route, {
+          method: get ? "GET" : "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer caller",
+            cookie: "local=value",
+          },
+          body: get
+            ? undefined
+            : JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        });
+        expect(r.status).toBe(200);
+        expect(r.headers.has("set-cookie")).toBe(false);
+        expect(r.headers.has("x-private")).toBe(false);
+        expect(received.at(-1)).toBe("/pic" + route);
+      }
+    } finally {
+      await Promise.all([server.close(), server.close()]);
+    }
+    expect(operations).toEqual(["open", "close"]);
+  } finally {
+    host.stop(true);
+    if (previousPlatform === undefined) delete process.env.AEX_PLATFORM_URL;
+    else process.env.AEX_PLATFORM_URL = previousPlatform;
   }
 });

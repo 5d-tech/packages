@@ -42,6 +42,127 @@ const bundle = join(cliDir, "dist", "aex.mjs");
 /** How long the chat may take to connect to the in-process fixture agent. */
 const CHAT_READY_TIMEOUT_MS = 20_000;
 
+/** Launch the shipped HTTP server with an isolated on-device model fixture. */
+async function checkPicServer(root: string) {
+  const cwd = join(root, "standalone");
+  await mkdir(cwd);
+  const fixture = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      switch (new URL(request.url).pathname) {
+        case "/api/tags":
+          return Response.json({ models: [{ model: "test:1" }] });
+        case "/api/show":
+          return Response.json({ capabilities: ["completion"] });
+        case "/v1/chat/completions":
+          return Response.json({
+            model: "test:1",
+            choices: [{ message: { role: "assistant", content: "hello" } }],
+          });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    },
+  });
+  try {
+    for (const args of [
+      [
+        "providers",
+        "add",
+        "ollama",
+        "--name",
+        "local-models",
+        "--base-url",
+        "http://127.0.0.1:" + fixture.port,
+      ],
+      [
+        "providers",
+        "use",
+        "local-models",
+        "--for",
+        "models",
+        "--profile",
+        "work",
+        "--model",
+        "test:1",
+      ],
+    ]) {
+      const run = runNode(args, cwd);
+      assert.equal(run.exitCode, 0, run.output);
+    }
+    const child = Bun.spawn(
+      [
+        "node",
+        bundle,
+        "pic",
+        "serve",
+        "--profile",
+        "work",
+        "--model",
+        "ollama:test:1",
+        "--port",
+        "0",
+      ],
+      {
+        cwd,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "inherit",
+        env: {
+          ...process.env,
+          XDG_CONFIG_HOME: join(cwd, "xdg"),
+          AEX_HOME: join(cwd, "kit"),
+        },
+      },
+    );
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 20000);
+    try {
+      const reader = child.stdout.getReader();
+      let text = "";
+      while (!text.includes("/pic/mcp")) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error("Listener did not start: " + text);
+        text += new TextDecoder().decode(chunk.value);
+      }
+      const base = text.match(/http:\/\/127\.0\.0\.1:\d+\/pic/u)?.[0];
+      assert(base);
+      const send = (
+        path: string,
+        body: Record<string, string | number | Record<string, string>[]>,
+      ) =>
+        fetch(base + path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(5000),
+        });
+      const reply = await send("/tokens/chat/completions", {
+        model: "default",
+        messages: [{ role: "user", content: "hi" }],
+      });
+      assert.equal(reply.status, 200);
+      assert.match(await reply.text(), /hello/u);
+      const tools = await send("/mcp", {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+      });
+      assert.equal(tools.status, 200);
+      assert.match(await tools.text(), /"tools"/u);
+      child.kill("SIGTERM");
+      assert.equal(await child.exited, 0);
+      console.log("✓ PIC serves local inference and MCP on the same port");
+    } finally {
+      clearTimeout(timeout);
+      if (child.exitCode === null) child.kill("SIGKILL");
+      await child.exited;
+    }
+  } finally {
+    fixture.stop(true);
+  }
+}
+
 /** One finished `node dist/aex.mjs …` run. */
 interface NodeRun {
   exitCode: number;
@@ -71,7 +192,7 @@ function runNode(
     },
   });
   return {
-    exitCode: proc.exitCode,
+    exitCode: proc.exitCode ?? 1,
     output: `${proc.stdout.toString()}${proc.stderr.toString()}`,
   };
 }
@@ -392,7 +513,7 @@ try {
   expectRun(
     "runtime adapters under Node",
     {
-      exitCode: adapterProcess.exitCode,
+      exitCode: adapterProcess.exitCode ?? 1,
       output: `${adapterProcess.stdout.toString()}${adapterProcess.stderr.toString()}`,
     },
     { exitCode: 0, includes: "runtime Node adapters passed" },
@@ -546,6 +667,11 @@ try {
   expectRun("local setup", runNode(["setup", "--help"], workDir), {
     exitCode: 0,
     includes: "model and context providers",
+  });
+  await checkPicServer(workDir);
+  expectRun("PIC serve", runNode(["pic", "serve", "--help"], workDir), {
+    exitCode: 0,
+    includes: "--port",
   });
   expectRun("PIC list", runNode(["pic", "list"], workDir), {
     exitCode: 0,

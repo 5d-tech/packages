@@ -1,7 +1,12 @@
 // Local Personal Intelligence and Context (PIC) for aex; providers and keys remain on the host.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { type AgentManifest, PIC_VERSION } from "@axe-protocol/core";
+import {
+  type AgentManifest,
+  type AgentMcpRequirements,
+  type ModelAliases,
+  PIC_VERSION,
+} from "@axe-protocol/core";
 import {
   composePic,
   createRuntime,
@@ -14,6 +19,7 @@ import {
   type PicSession,
   type RuntimeResource,
   type RuntimeTool,
+  serveLoopback,
   serveRuntime,
   type UpstreamPic,
 } from "@pic-protocol/core";
@@ -51,24 +57,30 @@ import { aexHomeDir } from "./sessionFolders";
 import { terminalSafeMetadata } from "./terminalText";
 
 /** Creates a profile's runtime, pins aliases, and starts its data-plane listener. */
-export async function startLocalRuntime(options: {
-  profile: string;
-  upstream?: {
-    provides: UpstreamPic["provides"];
-    session: LocalRuntimeSession;
-    platformUrl: string;
-  };
-  manifest: AgentManifest;
-  agentId: string;
-  conversationId: string;
-  internet: boolean;
-  interactive?: boolean;
-  grants?: string;
-  mcp?: string;
-  model?: string;
-  modelAliases?: { [alias: string]: string };
-  home?: string;
-}) {
+export async function startLocalRuntime(
+  options: {
+    profile: string;
+    upstream?: {
+      provides: UpstreamPic["provides"];
+      session: LocalRuntimeSession;
+      platformUrl: string;
+    };
+
+    agentId: string;
+    conversationId: string;
+    internet: boolean;
+    interactive?: boolean;
+    grants?: string;
+    mcp?: string;
+    model?: string;
+    modelAliases?: { [alias: string]: string };
+    home?: string;
+  } & (
+    | { manifest: AgentManifest; port?: never }
+    | { port: number; manifest?: never }
+  ),
+) {
+  const standalone = options.port !== undefined;
   await loadRuntimeProviders();
   const configuration = await (await runtimeConfigStore()).read();
   const profile = configuration.profiles.find(
@@ -85,10 +97,10 @@ export async function startLocalRuntime(options: {
   const context = { signal: AbortSignal.timeout(30_000), requestId: "launch" };
   const { upstream } = options;
   const localContext = upstream?.provides !== "context";
-  const slots =
+  const slots: ModelAliases =
     upstream?.provides === "models"
       ? {}
-      : (options.manifest.runtime?.model ?? {
+      : (options.manifest?.runtime?.model ?? {
           default: {
             type: "llm" as const,
             capabilities: [],
@@ -108,8 +120,16 @@ export async function startLocalRuntime(options: {
     requested.add(slot.type);
     needs.set(name, requested);
   }
+  if (standalone && upstream?.provides !== "models") {
+    for (const binding of Object.values(profile.aliases)) {
+      needs.set(
+        binding.provider,
+        new Set(["llm", "image", "speech", "systemone"]),
+      );
+    }
+  }
   const requiredProviders = new Set(needs.keys());
-  if (localContext && profile.maintenance) {
+  if (!standalone && localContext && profile.maintenance) {
     const name = profile.maintenance.provider;
     const requested = needs.get(name) ?? new Set<ModelDescriptor["type"]>();
     requested.add("llm");
@@ -129,10 +149,27 @@ export async function startLocalRuntime(options: {
       // An independent maintenance account is optional. Report once below.
     }
   }
+  if (standalone && upstream?.provides !== "models") {
+    for (const [alias, binding] of Object.entries(profile.aliases)) {
+      if (alias === "default") continue;
+      if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u.test(alias))
+        throw new Error("Invalid PIC alias");
+      const matches = catalogs
+        .get(binding.provider)
+        ?.filter((entry) => entry.id === binding.model);
+      const type = matches?.[0]?.type;
+      if (!type || matches?.length !== 1)
+        throw new Error("Missing or ambiguous model for alias " + alias);
+      slots[alias] =
+        type === "speech"
+          ? { type, capabilities: [], optional: false, languages: [] }
+          : { type, capabilities: [], optional: false };
+    }
+  }
   const tools: RuntimeTool[] = [];
   const resources: RuntimeResource[] = [];
   let memory: MemoryBackend | undefined;
-  if (localContext) {
+  if (localContext && !standalone) {
     const memoryInstance = configuration.providers.find(
       (entry) => entry.name === profile.memory,
     );
@@ -225,10 +262,11 @@ export async function startLocalRuntime(options: {
     join(options.home ?? aexHomeDir(), "runtime", scope),
   );
   let maintenanceProvider =
-    localContext && profile.maintenance
+    !standalone && localContext && profile.maintenance
       ? models.get(profile.maintenance.provider)
       : undefined;
   if (
+    !standalone &&
     localContext &&
     profile.maintenance &&
     !catalogs
@@ -310,15 +348,22 @@ export async function startLocalRuntime(options: {
       throw new Error(`Unknown model alias: ${alias}`);
   const connectorBindings: ConnectorBinding[] = [];
   const requiredConnectors: string[] = [];
+  const requirements: AgentMcpRequirements =
+    options.manifest?.runtime?.mcp ?? {};
+  if (standalone && localContext) {
+    for (const [key, name] of Object.entries(profile.connectors ?? {})) {
+      const url = configuration.providers.find((entry) => entry.name === name)
+        ?.settings.url;
+      if (!url || key === "__proto__")
+        throw new Error("Invalid connector binding");
+      requirements[key] = { type: "http", url, required: true, auth: "oauth" };
+    }
+  }
   const selectedConnectors = localContext ? parseMcpFlag(options.mcp) : [];
-  if (
-    selectedConnectors.some(
-      (key) => !Object.hasOwn(options.manifest.runtime?.mcp ?? {}, key),
-    )
-  )
+  if (selectedConnectors.some((key) => !Object.hasOwn(requirements, key)))
     throw new Error("Unknown manifest MCP requirement");
   for (const [key, requirement] of Object.entries(
-    localContext ? (options.manifest.runtime?.mcp ?? {}) : {},
+    localContext ? requirements : {},
   )) {
     if (requirement.type !== "http")
       throw new Error("Local connectors require remote HTTP MCP servers");
@@ -433,7 +478,7 @@ export async function startLocalRuntime(options: {
     grants,
     inheritGrants: !upstream && options.grants === undefined,
     requestable:
-      localContext && options.interactive
+      !standalone && localContext && options.interactive
         ? [
             ...new Set([
               "memory:owned",
@@ -458,7 +503,9 @@ export async function startLocalRuntime(options: {
         provides: upstream.provides,
         modelsUrl: upstream.session.tokensUrl,
         runtimeUrl: upstream.session.runtimeUrl,
-        token: upstream.session.runtimeToken,
+        get token() {
+          return upstream.session.runtimeToken;
+        },
       });
     } catch (error) {
       await run.dispose();
@@ -479,6 +526,7 @@ export async function startLocalRuntime(options: {
     options.conversationId,
     connectorBindings,
     upstream?.provides === "context" ? upstream.session : undefined,
+    options.port,
   );
 }
 
@@ -488,21 +536,28 @@ export async function servePicSession(
   conversationId: string,
   connectorBindings: ConnectorBinding[] = [],
   context?: LocalRuntimeSession,
+  port?: number,
 ) {
   let listener: Awaited<ReturnType<typeof serveRuntime>>;
   try {
-    listener = await serveRuntime(run.endpoint, { host: "127.0.0.1", port: 0 });
+    listener =
+      port !== undefined
+        ? await serveLoopback(run, port)
+        : await serveRuntime(run.endpoint, { host: "127.0.0.1", port: 0 });
   } catch (error) {
     await run.dispose();
     throw error;
   }
-  const origin = `http://host.microsandbox.internal:${listener.port}`;
+  const origin =
+    port === undefined
+      ? `http://host.microsandbox.internal:${listener.port}`
+      : `http://127.0.0.1:${listener.port}/pic`;
   const session: LocalRuntimeSession = {
     chatSessionId: conversationId,
     runtimeToken: run.token,
     expiresAt: run.expiresAt,
     tokensUrl: `${origin}/tokens`,
-    runtimeUrl: `${origin}/rt`,
+    runtimeUrl: port === undefined ? `${origin}/rt` : origin,
     grantedMemory: run.grants.includes("memory:shared")
       ? ["shared"]
       : run.grants.includes("memory:owned")

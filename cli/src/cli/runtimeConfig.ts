@@ -966,6 +966,28 @@ export function registerRuntimeConfiguration(
     .command("pic")
     .description("Manage local PIC profiles or switch to Agency");
   pic
+    .command("serve")
+    .description(
+      "Share a profile's model broker and runtime MCP over loopback HTTP without client authentication",
+    )
+    .option("--profile <name>", "PIC profile to share (required for Agency)")
+    .option("--model <id>", "Override the default model for this run")
+    .option(
+      "--connector <names-or-ids...>",
+      "Agency connector names or IDs to share with all local clients",
+    )
+    .option(
+      "--port <port>",
+      "Loopback port, or 0 for an available port",
+      "8749",
+    )
+    .action((options: import("./servePic").ServeOptions) =>
+      action(async () => {
+        const { serve } = await import("./servePic");
+        await serve(options);
+      }, false),
+    );
+  pic
     .command("list")
     .description("Show PIC profiles and the default")
     .option("--json", "Print profiles and the default as JSON")
