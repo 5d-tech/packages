@@ -264,8 +264,10 @@ Portable agents use ARM64 microsandbox. Agents that declare
 `linux/amd64-glibc` use Apple Virtualization with Rosetta. Both use the same
 pinned OCI release. Offline Apple VMs have no network adapter. When granted,
 internet access uses microsandbox's public network policy. The host brokers
-model and PIC requests in both modes. Session files stay local. Project
-mounts, custom disk sizes, chat imports and `--pull` are not supported.
+model and PIC requests in both modes. Session files stay local. Apple VMs
+share `--workspace` and `--mount` directories through VirtioFS. If your
+helper predates project mounts, rerun `aex apple-vm install` after updating
+the CLI. Custom disk sizes, chat imports and `--pull` remain unsupported.
 Set `AEX_VZ_HOME=''` to disable automatic selection for a command.
 
 Some older Bun releases declare both AMD64 and internet access. In terminal

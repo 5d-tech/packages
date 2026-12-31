@@ -108,7 +108,7 @@ func privateDisk(_ seed: String, digest: String) throws -> String {
     }
 }
 
-/// Construct the Linux machine from a private disk clone and three explicit shares.
+/// Construct the Linux machine from a private disk clone and explicit directory shares.
 func machine(_ args: [String], disk: String) throws -> VZVirtualMachine {
     guard VZVirtualMachine.isSupported, VZLinuxRosettaDirectoryShare.availability == .installed else {
         throw Failure("Apple virtualization and Linux Intel translation must be available")
@@ -144,6 +144,18 @@ func machine(_ args: [String], disk: String) throws -> VZVirtualMachine {
         let device = VZVirtioFileSystemDeviceConfiguration(tag: tag)
         let dir = VZSharedDirectory(url: URL(fileURLWithPath: args[5+i]), readOnly: tag == "bundle")
         device.share = VZSingleDirectoryShare(directory: dir)
+        shares.append(device)
+    }
+    for (index, path) in args.dropFirst(10).enumerated() {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        guard let resolved = realpath(path, nil) else { throw Failure("Missing project directory") }
+        defer { free(resolved) }
+        guard String(cString: resolved) == path,
+              try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw Failure("Project share must be a resolved directory")
+        }
+        let device = VZVirtioFileSystemDeviceConfiguration(tag: "project\(index)")
+        device.share = VZSingleDirectoryShare(directory: VZSharedDirectory(url: url, readOnly: false))
         shares.append(device)
     }
     config.directorySharingDevices = shares
@@ -295,7 +307,8 @@ if args.count == 3 && args[1] == "--disk-digest" {
     do { print(try diskDigest(args[2])) } catch { fatal(error) }
     exit(0)
 }
-guard args.count == 10, ["none", "public"].contains(args[9]) else { exit(2) }
+if args.count == 2 && args[1] == "--project-shares" { exit(0) }
+guard args.count >= 10, ["none", "public"].contains(args[9]) else { exit(2) }
 signal(SIGPIPE, SIG_IGN)
 let lifecycle = Lifecycle()
 let vm: VZVirtualMachine
