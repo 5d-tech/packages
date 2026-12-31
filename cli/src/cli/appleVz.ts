@@ -1,5 +1,5 @@
 // Opt-in Apple Virtualization. Credentials use vsock in both network modes.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import {
   createConnection,
@@ -9,12 +9,36 @@ import {
 } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { promisify } from "node:util";
 import type { AgentManifest } from "@axe-protocol/core";
 import { z } from "zod";
 import { modelBase, modelBroker } from "./appleModel";
-import type { RunLocalAgentOptions, SandboxLike, SandboxSpec } from "./run";
+import {
+  checkProjectPath,
+  type RunLocalAgentOptions,
+  type SandboxLike,
+  type SandboxSpec,
+} from "./run";
 
 const reply = z.object({ out: z.string(), err: z.string(), code: z.number() });
+const mountProjects = `/usr/local/bin/python3 -I - <<'PYTHON'
+import ctypes, json, os
+libc = ctypes.CDLL(None, use_errno=True)
+MS_NOSUID, MS_NODEV = 2, 4
+for index, path in enumerate(json.loads(os.environ["AEX_PROJECT_PATHS"])):
+    os.chdir("/")
+    for name in path.split("/")[1:]:
+        try:
+            os.mkdir(name, 0o755)
+        except FileExistsError:
+            pass
+        fd = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW)
+        os.fchdir(fd)
+        os.close(fd)
+    tag = f"project{index}".encode()
+    if libc.mount(tag, b".", b"virtiofs", MS_NOSUID | MS_NODEV, None):
+        raise OSError(ctypes.get_errno(), "mount project")
+PYTHON`;
 const localModel = "http://127.0.0.1:8083/v1";
 
 /** Refuse unsupported configurations before a session is minted or an image pulled. */
@@ -25,9 +49,9 @@ export function checkApplePolicy(
   if (manifest.env.resources?.diskMiB !== undefined)
     throw new Error("Apple VM cannot guarantee a custom disk minimum.");
   if (opts.apiUrl !== undefined) modelBase(opts.apiUrl);
-  if (opts.pull || opts.fromExport || opts.mounts?.length || opts.workspace)
+  if (opts.pull || opts.fromExport)
     throw new Error(
-      "Apple VM uses a prepared disk, isolated networking and session folders only. Omit --pull, --from-export, --workspace and --mount.",
+      "Apple VM uses a prepared disk. Omit --pull and --from-export.",
     );
 }
 
@@ -65,6 +89,16 @@ export async function appleOptions(
     access(kernel),
     access(join(home, "aex-vz")),
   ]);
+  if (opts.workspace || opts.mounts?.length) {
+    await promisify(execFile)(join(home, "aex-vz"), ["--project-shares"], {
+      env: {},
+      timeout: 5000,
+    }).catch(() => {
+      throw new Error(
+        "Apple VM project shares need an updated helper. Run aex apple-vm install again.",
+      );
+    });
+  }
   return {
     ...opts,
     appleVz: true,
@@ -72,7 +106,6 @@ export async function appleOptions(
   };
 }
 
-/** Both the guest paths and virtiofs tags are fixed by the boot shim. */
 export function appleShares(
   spec: Pick<
     SandboxSpec,
@@ -84,7 +117,9 @@ export function appleShares(
     | "guestPort"
   >,
 ) {
-  const [state, files] = spec.mounts;
+  const state = spec.mounts.at(-2);
+  const files = spec.mounts.at(-1);
+  const projects = spec.mounts.slice(0, -2);
   const { TOKENS_URL, PIC_TOKENS_URL, RT_URL, PIC_URL, AGENCY_RUNTIME_URL } =
     spec.env;
   const allowed = spec.internetOff?.allowedUrls;
@@ -102,17 +137,29 @@ export function appleShares(
     throw new Error("Unsupported Apple VM service or network policy.");
   if (spec.diskMiB !== undefined)
     throw new Error("Apple VM cannot guarantee a custom disk minimum.");
-  if (
-    spec.mounts.length !== 2 ||
-    state?.guestPath !== "/mnt/state" ||
-    files?.guestPath !== "/mnt/files"
-  )
-    throw new Error("Apple VM accepts only the two session folders.");
-  return [state.hostPath, files.hostPath];
+  if (state?.guestPath !== "/mnt/state" || files?.guestPath !== "/mnt/files")
+    throw new Error("Apple VM needs the state and files session folders.");
+  if (spec.env.AEX_PROJECT_DIR !== projects[0]?.guestPath)
+    throw new Error(
+      "Apple VM project directory does not match the first share.",
+    );
+  const reserved = ["/rosetta", "/usr/local", "/init", "/guest.py"];
+  for (const project of projects) {
+    checkProjectPath(project.guestPath, reserved);
+    reserved.push(project.guestPath);
+  }
+  return {
+    session: [state.hostPath, files.hostPath],
+    projects,
+  };
 }
 
 /** One command per connection. Only a placeholder travels with the guest environment. */
-function execute(dir: string, env: SandboxSpec["env"], command: string) {
+function execute(
+  dir: string,
+  env: SandboxSpec["env"] | { AEX_PROJECT_PATHS: string },
+  command: string,
+) {
   return new Promise<{ stdout(): string; stderr(): string }>(
     (resolve, reject) => {
       const socket = createConnection(join(dir, "control"));
@@ -234,9 +281,10 @@ async function bootApple(
         String(spec.vcpus),
         String(spec.memoryMiB),
         spec.bundleHostDir,
-        ...shares,
+        ...shares.session,
         digest,
         network,
+        ...shares.projects.map((project) => project.hostPath),
       ],
       {
         cwd: dir,
@@ -262,6 +310,21 @@ async function bootApple(
           () => false,
         )
       ) {
+        if (shares.projects.length) {
+          await execute(
+            dir,
+            {
+              AEX_PROJECT_PATHS: JSON.stringify(
+                shares.projects.map((project) => project.guestPath),
+              ),
+            },
+            mountProjects,
+          ).catch(() => {
+            throw new Error(
+              "Apple VM could not mount project directories. Check the guest paths for symlinks or files.",
+            );
+          });
+        }
         console.log(
           "Apple Virtualization ready (Rosetta, network " + network + ").",
         );

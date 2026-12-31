@@ -74,11 +74,13 @@ test("only an opted-in Apple silicon host can select translation", () => {
 
 test("unsupported Apple requests fail before a session starts", () => {
   checkApplePolicy(options, manifest);
+  checkApplePolicy(
+    { ...options, workspace: ".", mounts: ["./src:/code"] },
+    manifest,
+  );
   for (const override of [
     { pull: true },
     { apiUrl: " " },
-    { mounts: ["project"] },
-    { workspace: "." },
     { fromExport: "chat.zip" },
   ])
     expect(() =>
@@ -304,6 +306,9 @@ test("both backends use one prepared release and respect the caller's image sele
     expect(translated.image).toBe(`${repo}@${amd.digest}`);
     expect(translated.sandboxFactory).toBeDefined();
     await expect(
+      localGuestOptions({ ...opts, workspace: "." }, manifest, host),
+    ).rejects.toThrow("aex apple-vm install");
+    await expect(
       localGuestOptions(
         { ...opts, image: fixtureIndex([amd]).ref },
         manifest,
@@ -322,12 +327,56 @@ test("both backends use one prepared release and respect the caller's image sele
   }
 });
 
-test("Apple shares expose only session state and files, in either network mode", () => {
+test("Apple shares keep session folders separate from ordered project mounts", () => {
+  const workspace = { hostPath: "/checkout", guestPath: "/workspace" };
+  const extra = { hostPath: "/extra", guestPath: "/work/other project" };
+  for (const projects of [[workspace, extra], [extra]]) {
+    for (const internetOff of [undefined, spec.internetOff]) {
+      const shares = appleShares({
+        ...spec,
+        internetOff,
+        mounts: [...projects, ...mounts],
+        env: { ...env, AEX_PROJECT_DIR: projects[0]?.guestPath },
+      });
+      expect(shares).toEqual({
+        session: ["/session/state", "/session/files"],
+        projects,
+      });
+    }
+  }
+  expect(() =>
+    appleShares({ ...spec, mounts: [workspace, ...mounts] }),
+  ).toThrow("first share");
+  for (const guestPath of [
+    "/",
+    "relative",
+    "/x/../app",
+    "/mnt/state/child",
+    "/mnt",
+    "/mnt/bundle",
+    "/rosetta",
+    "/guest.py",
+    "/init",
+    "/usr/local/lib",
+    "/workspace/nested",
+    "/workspace",
+  ]) {
+    expect(() =>
+      appleShares({
+        ...spec,
+        env: { ...env, AEX_PROJECT_DIR: workspace.guestPath },
+        mounts: [workspace, { ...extra, guestPath }, ...mounts],
+      }),
+    ).toThrow();
+  }
+});
+
+test("Apple shares require both session folders and enforce the service policy", () => {
   for (const internetOff of [undefined, spec.internetOff])
-    expect(appleShares({ ...spec, internetOff })).toEqual([
-      "/session/state",
-      "/session/files",
-    ]);
+    expect(appleShares({ ...spec, internetOff })).toEqual({
+      session: ["/session/state", "/session/files"],
+      projects: [],
+    });
   for (const diff of [
     { mounts: [] },
     { mounts: [...mounts].reverse() },

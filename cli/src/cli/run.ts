@@ -446,11 +446,9 @@ export async function runLocalAgent(opts: RunLocalAgentOptions): Promise<void> {
   }
 }
 
-/** Resolve writable project mounts before starting a session or booting the VM. */
-export async function resolveProjectMounts(
-  opts: Pick<RunLocalAgentOptions, "workspace" | "mounts">,
-): Promise<SandboxSpec["mounts"]> {
-  const mounts: SandboxSpec["mounts"] = [];
+export function checkProjectPath(guestPath: string, previous: string[]) {
+  if (guestPath.includes("\0") || posix.resolve("/", guestPath) !== guestPath)
+    throw new Error("Expected a normalized absolute guest path");
   const reserved = [
     "/app",
     "/tmp",
@@ -471,6 +469,24 @@ export async function resolveProjectMounts(
     GUEST_FILES_ROOT,
     BUNDLE_GUEST_DIR,
   ];
+  const conflicts = [...reserved, ...previous].some(
+    (path) =>
+      guestPath === "/" ||
+      path === guestPath ||
+      path.startsWith(`${guestPath}/`) ||
+      guestPath.startsWith(`${path}/`),
+  );
+  if (conflicts)
+    throw new Error(
+      `Guest mount ${guestPath} overlaps a runtime directory or another mount`,
+    );
+}
+
+/** Resolve writable project mounts before starting a session or booting the VM. */
+export async function resolveProjectMounts(
+  opts: Pick<RunLocalAgentOptions, "workspace" | "mounts">,
+): Promise<SandboxSpec["mounts"]> {
+  const mounts: SandboxSpec["mounts"] = [];
   const specs = [
     ...(opts.workspace ? [`${opts.workspace}:/workspace`] : []),
     ...(opts.mounts ?? []),
@@ -483,17 +499,10 @@ export async function resolveProjectMounts(
       );
     const host = spec.slice(0, split);
     const guestPath = posix.resolve("/", spec.slice(split + 1));
-    const conflicts = [...reserved, ...mounts.map((m) => m.guestPath)].some(
-      (path) =>
-        guestPath === "/" ||
-        path === guestPath ||
-        path.startsWith(`${guestPath}/`) ||
-        guestPath.startsWith(`${path}/`),
+    checkProjectPath(
+      guestPath,
+      mounts.map((mount) => mount.guestPath),
     );
-    if (conflicts)
-      throw new Error(
-        `Guest mount ${guestPath} overlaps a runtime directory or another mount`,
-      );
     const hostPath = await realpath(host);
     if (!(await stat(hostPath)).isDirectory())
       throw new Error(`Mount source must be a directory: ${host}`);

@@ -83,6 +83,7 @@ Set `AEX_VZ_HOME=''` to return to the standard microsandbox configuration.
 
 ```sh
 aex run ./agent.axe
+aex run ./agent.axe --workspace . --mount "$HOME/data:/work/data"
 aex run ./agent.axe --api-url http://127.0.0.1:11434/v1 --serve
 ```
 
@@ -127,14 +128,29 @@ explicit resumes and chat imports never select this path.
   separate limits of twelve Portal and two control connections. A model
   upload has a limit of 8 MiB and 30 seconds. The broker stops waiting after
   120 seconds without response data. Each received chunk restarts that timer.
-- The staged bundle is read-only. Only the session's state and files
-  directories are shared for writing. CPU and memory requests still apply.
-- Project mounts, custom disk requests, chat imports and image pulls at
+- The staged bundle is read-only. The VM can write to session state, session
+  files and directories you explicitly share with `--workspace` or `--mount`.
+  Changes go directly to the host. CPU and memory requests still apply.
+- Each project gets its own VirtioFS device. AEX mounts it with `nodev,nosuid`
+  before launching the agent. Use absolute guest paths without symlink
+  components. Avoid overlapping shares or covering runtime directories.
+  The coding directory is `/workspace` or the first `--mount` destination.
+  Older helpers need a fresh `aex apple-vm install` to share projects.
+- Custom disk requests, chat imports and image pulls at
   launch are unsupported. This backend has not had a production security review.
+
+On an FSKit volume that changes a file ID during rename, an immediate
+read of the new path can return `ENOENT` for about a second. We observed
+this in the Linux guest on a remote volume. The same check passed immediately
+on APFS.
 
 ## Verify
 
 Set `AEX_VZ_HOME` to the installation directory for the shell checks.
+Run `bun cli/prototype/vz/project-smoke.ts` to boot an offline VM, check
+workspace and extra mount writes, verify mount flags and reject a symlink
+in the guest path.
+
 Run `bun cli/prototype/vz/network-smoke.ts` to check both NIC modes with a
 temporary local PIC. Only the public test fetches `https://example.com/`.
 Both modes check credential substitution and exact runtime paths.
