@@ -8,12 +8,36 @@ import type { PicEndpoint } from "./hybrid";
 /** Serves only the runtime data plane, with bounded bodies, sockets and shutdown. */
 export async function serveRuntime(
   runtime: PicEndpoint,
-  options: { host: string; port: number; trustedOrigins?: readonly string[] },
+  options: {
+    host: string;
+    port: number;
+    trustedOrigins?: readonly string[];
+    loopbackOnly?: boolean;
+  },
 ) {
+  if (options.loopbackOnly && options.host !== "127.0.0.1")
+    throw new Error("Local PIC requires loopback");
   const server = createServer(async (incoming, outgoing) => {
     const abort = new AbortController();
     outgoing.on("close", () => abort.abort());
     try {
+      if (options.loopbackOnly) {
+        const port = incoming.socket.localPort;
+        const host = incoming.headers.host;
+        const target = incoming.url ?? "";
+        if (
+          incoming.rawHeaders.filter(
+            (name, index) => index % 2 === 0 && name.toLowerCase() === "host",
+          ).length !== 1 ||
+          (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) ||
+          incoming.headers.origin !== undefined ||
+          incoming.headers["sec-fetch-site"] !== undefined ||
+          !/^\/pic\/[a-z/]+$/u.test(target)
+        ) {
+          outgoing.writeHead(403).end();
+          return;
+        }
+      }
       const headers = new Headers();
       for (const [name, value] of Object.entries(incoming.headers)) {
         if (Array.isArray(value)) headers.set(name, value.join(", "));
@@ -89,10 +113,10 @@ export async function serveRuntime(
   return {
     port: bound.port,
     async close() {
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      });
     },
   };
 }

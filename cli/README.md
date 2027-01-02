@@ -979,6 +979,59 @@ aex pic add artwork --module ./my-pic.mjs
 aex run ./my-agent --pic artwork
 ```
 
+### Share a PIC profile over localhost
+
+Start the model broker and runtime MCP without a bundle or VM. For example,
+with a model already installed in Ollama and an HTTP MCP server on port 9000:
+
+```sh
+aex providers add ollama --name local-models
+aex providers use local-models --for models --profile work --model qwen3.5:4b
+aex providers add remote-mcp --name tasks --url http://127.0.0.1:9000/mcp
+aex providers use tasks --for connectors --requirement tasks --profile work
+aex pic serve --profile work
+```
+
+Use the two URLs printed by the command. A local client needs no key or pairing.
+For a Streamable HTTP MCP client such as Codex, configure the server URL directly.
+
+```sh
+curl http://127.0.0.1:8749/pic/tokens/models
+curl http://127.0.0.1:8749/pic/tokens/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"default","messages":[{"role":"user","content":"Hello"}]}'
+codex mcp add work --url http://127.0.0.1:8749/pic/mcp
+```
+
+The model base is `/pic/tokens`. It serves models, chat completions, SystemOne,
+image generation, image edits and speech with the profile's configured aliases.
+Use `--model <id>` for a one-run override and `--port 0` for an available port.
+The default port is 8749. Without `--profile`, select a saved local default first.
+Use a configured profile or the built-in `agency` profile. Custom modules and
+pre-authorized HTTP profiles are for agent runs.
+
+**Any process that can reach this port can use both services**, including the
+selected connectors and any paid model access. Do not forward this port.
+Each configured local connector call requires approval in the terminal running
+aex. Run interactively for these calls. A headless listener refuses local calls
+that need approval. Memory, profile data, payments, scheduling and session
+resume are excluded. Stop the listener with Ctrl+C to end shared access.
+
+On a host that supports standalone sessions, sign in with `aex login`. Select
+a profile that uses Agency explicitly. Use `--connector <names-or-ids...>` to select
+account connections for this run. An empty selection shares no account tools.
+For example, keep the local model and replace the local context with Agency:
+
+```sh
+aex pic edit work --context agency
+aex pic serve --profile work --connector "Linear"
+```
+
+For a direct hosted connection, use the provider's HTTPS runtime MCP URL with
+OAuth. Choose the connections for that app in the provider's owner controls.
+Direct MCP access grants no model usage. A client can send tool results to
+its own model provider.
+
 ### Exa web search
 
 Add Exa to an existing PIC profile:

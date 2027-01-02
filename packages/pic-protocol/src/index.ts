@@ -7,6 +7,7 @@ export {
   type UpstreamPic,
   withModelAliases,
 } from "./hybrid";
+export { serveLoopback } from "./loopback";
 export { createRuntime, type ModelPin, type RuntimeOptions } from "./runtime";
 export { serveRuntime } from "./server";
 export * from "./session";

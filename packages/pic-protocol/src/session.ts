@@ -171,7 +171,13 @@ export async function connectPic(options: {
   endpoint(options.modelsUrl, "/models");
   endpoint(options.runtimeUrl, "/mcp");
   const token = randomBytes(32).toString("hex");
-  const upstream = { ...options };
+  const upstream = {
+    modelsUrl: options.modelsUrl,
+    runtimeUrl: options.runtimeUrl,
+    get token() {
+      return options.token;
+    },
+  };
   let models = options.models;
   let access: Pick<PicSession, "grants" | "connectors"> = { grants: [] };
   if (!models) {
